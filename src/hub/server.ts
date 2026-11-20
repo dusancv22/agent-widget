@@ -2,14 +2,18 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import type { AgentSession, HubEvent, HubState } from '../shared/types';
+import type { AgentSession, HubEvent, HubSettings, HubState } from '../shared/types';
+import type { PermissionDesk } from './claude/permissions';
 import type { ClaudeSource } from './claude/source';
 import { CLAUDE_HOOK_PATH, HOOK_EVENTS } from './claude/hooks-installer';
 import { TOKEN_COOKIE, TOKEN_HEADER, type HubConfig, hubProof } from './config';
+import { DEFAULT_SETTINGS, type SettingsStore } from './settings';
 import type { SessionStore } from './store';
 
 /** Largest hook body the hub will parse. Tool results can carry whole files. */
 const MAX_HOOK_BODY = 16 * 1024 * 1024;
+/** Largest body accepted on the screens' API. */
+const MAX_API_BODY = 16 * 1024;
 /** Changes to one session are sent to screens at most this often. */
 const COALESCE_MS = 100;
 /** Comment line sent on idle event streams so proxies and browsers keep them open. */
@@ -51,6 +55,10 @@ export interface HubServerOptions {
   log: (message: string) => void;
   /** Called when a screen or the CLI asks the hub to stop. */
   onShutdown: () => void;
+  /** Holds permission prompts so screens can answer them. Without it, no prompt is ever held. */
+  permissions?: PermissionDesk;
+  /** The user's settings. Without it, the defaults apply and cannot be changed. */
+  settings?: SettingsStore;
 }
 
 /** Counters that show whether events are arriving. Read by `hub:status` and the proof test. */
@@ -91,6 +99,7 @@ export class HubServer {
     this.server.on('error', (error) => options.log(`server error: ${error.message}`));
     options.store.on('session', (session) => this.queueSession(session));
     options.store.on('removed', (id) => this.broadcast({ type: 'removed', id }));
+    options.settings?.on('change', (settings) => this.broadcast({ type: 'settings', settings }));
   }
 
   /** Starts listening on 127.0.0.1. Rejects when the port is taken. */
@@ -178,20 +187,28 @@ export class HubServer {
     send(res, 404, { error: 'not found' });
   }
 
+  /**
+   * Receives one Claude Code hook event.
+   *
+   * Almost every call is answered at once with an empty 200, which to Claude Code means "no
+   * opinion, carry on". The one exception is a permission prompt the user can answer from a
+   * screen (setting on, VS Code or Claude app session): that call is kept open by the
+   * PermissionDesk until the user answers or the chat moves on. Claude Code shows its own
+   * prompt at the same time, so holding never delays the agent.
+   */
   private async handleClaudeHook(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const body = await readBody(req, MAX_HOOK_BODY);
-    // Always answer 200 with an empty body: to Claude Code that means "no opinion, carry on".
-    // The widget observes in this version. It never blocks or changes what the agent does.
-    res.writeHead(200, { 'content-length': '0' });
-    res.end();
-    if (body === undefined) return;
-
     let raw: unknown;
     try {
-      raw = JSON.parse(body);
+      raw = body === undefined ? undefined : JSON.parse(body);
     } catch {
-      return;
+      raw = undefined;
     }
+    const desk = this.options.permissions;
+    const mayHold = raw !== undefined && desk !== undefined && desk.isCandidate(raw);
+    if (!mayHold) answerEmpty(res);
+    if (raw === undefined) return;
+
     const name = raw && typeof raw === 'object' ? (raw as { hook_event_name?: unknown }).hook_event_name : undefined;
     const event = typeof name === 'string' && KNOWN_EVENTS.has(name) ? name : 'other';
     this.stats.hooksReceived += 1;
@@ -203,6 +220,15 @@ export class HubServer {
       // One odd event must never take the hub down or affect the next one.
       this.options.log(`hook event dropped: ${error instanceof Error ? error.message : String(error)}`);
     }
+
+    if (!mayHold || !desk) return;
+    let held = false;
+    try {
+      held = await desk.tryHold(raw, res);
+    } catch (error) {
+      this.options.log(`could not hold a permission prompt: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (!held) answerEmpty(res);
   }
 
   private async handleApi(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -226,6 +252,31 @@ export class HubServer {
       const ok = action[2] === 'dismiss' ? this.options.store.dismiss(id) : this.options.store.markSeen(id);
       return send(res, ok ? 200 : 404, { ok });
     }
+    if (pathname === '/api/settings') {
+      if (method === 'GET') return send(res, 200, this.settings());
+      if (method !== 'POST') return send(res, 405, { error: 'GET or POST only' });
+      if (!this.options.settings) return send(res, 409, { error: 'settings cannot be changed' });
+      const patch = await readJson(req);
+      if (patch === undefined) return send(res, 400, { error: 'expected a JSON object' });
+      return send(res, 200, this.options.settings.update(patch));
+    }
+    const prompt = /^\/api\/sessions\/([^/]+)\/permission$/.exec(pathname);
+    if (method === 'POST' && prompt) {
+      let id: string;
+      try {
+        id = decodeURIComponent(prompt[1] ?? '');
+      } catch {
+        return send(res, 400, { error: 'bad session id' });
+      }
+      const body = (await readJson(req)) as { requestId?: unknown; decision?: unknown } | undefined;
+      const decision = body?.decision;
+      if (typeof body?.requestId !== 'string' || (decision !== 'allow' && decision !== 'deny')) {
+        return send(res, 400, { error: 'expected { requestId, decision: "allow" | "deny" }' });
+      }
+      const result = this.options.permissions?.answer(id, body.requestId, decision) ?? 'gone';
+      // 409 when the prompt was already answered in the chat, replaced, or closed.
+      return send(res, result === 'ok' ? 200 : 409, { ok: result === 'ok' });
+    }
     if (method === 'POST' && pathname === '/api/shutdown') {
       send(res, 200, { ok: true });
       setImmediate(() => this.options.onShutdown());
@@ -235,7 +286,11 @@ export class HubServer {
   }
 
   private state(): HubState {
-    return { hubVersion: this.options.version, sessions: this.options.store.visible() };
+    return { hubVersion: this.options.version, sessions: this.options.store.visible(), settings: this.settings() };
+  }
+
+  private settings(): HubSettings {
+    return this.options.settings?.get() ?? { ...DEFAULT_SETTINGS };
   }
 
   /** Opens a Server-Sent Events stream: one snapshot, then every change as it happens. */
@@ -356,6 +411,25 @@ function send(res: http.ServerResponse, status: number, body: unknown): void {
     'x-content-type-options': 'nosniff',
   });
   res.end(text);
+}
+
+/** Answers a hook call with "no opinion", unless it was already answered. */
+function answerEmpty(res: http.ServerResponse): void {
+  if (res.headersSent || res.writableEnded || res.destroyed) return;
+  res.writeHead(200, { 'content-length': '0' });
+  res.end();
+}
+
+/** Reads a small JSON object from a request body. Returns undefined for anything else. */
+async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown> | undefined> {
+  const body = await readBody(req, MAX_API_BODY);
+  if (body === undefined) return undefined;
+  try {
+    const value: unknown = JSON.parse(body);
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function eventText(event: HubEvent): string {

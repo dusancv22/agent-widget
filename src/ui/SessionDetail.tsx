@@ -4,7 +4,7 @@ import { canOpen } from './bridge';
 import { hostLabel, whereLabel } from './format';
 import { Icon, StepIcon, StepState } from './icons';
 import type { Look } from './appearance';
-import { AttentionBlock, ProjectSwatch, StatusLine, TaskRuler, stateClasses } from './SessionRow';
+import { AttentionBlock, ProjectSwatch, type PromptActions, StatusLine, TaskRuler, stateClasses } from './SessionRow';
 import { Solid } from './Solid';
 
 /** How many of the latest steps the detail view lists. */
@@ -20,6 +20,8 @@ export interface SessionDetailProps {
   session: AgentSession;
   /** Shape and colour of the character. The colour stands for the project. */
   look: Look;
+  /** Answering a held permission prompt. */
+  prompt: PromptActions;
   now: number;
   onBack: () => void;
   onOpen: () => void;
@@ -27,7 +29,7 @@ export interface SessionDetailProps {
 }
 
 /** Everything known about one agent: its plan, its latest steps and its last shell command. */
-export function SessionDetail({ session, look, now, onBack, onOpen, onDismiss }: SessionDetailProps): ReactElement {
+export function SessionDetail({ session, look, prompt, now, onBack, onOpen, onDismiss }: SessionDetailProps): ReactElement {
   const steps = session.steps.slice(-STEPS_SHOWN);
   const { terminal } = session;
 
@@ -57,7 +59,7 @@ export function SessionDetail({ session, look, now, onBack, onOpen, onDismiss }:
         )}
       </p>
 
-      <AttentionBlock session={session} onOpen={onOpen} />
+      <AttentionBlock session={session} onOpen={onOpen} prompt={prompt} />
 
       <div className="detail__body">
         {session.tasks.length > 0 && (

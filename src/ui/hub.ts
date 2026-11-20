@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type AgentSession, type HubEvent, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
+import { type AgentSession, type HubEvent, type HubSettings, type PromptDecision, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
+
+/** Result of answering a held prompt: sent, already settled elsewhere, or failed to send. */
+export type AnswerResult = 'ok' | 'gone' | 'error';
 
 /** A status change the UI may want to react to, for example with a sound. */
 export interface Transition {
@@ -16,6 +19,12 @@ export interface HubView {
   dismiss: (id: string) => void;
   /** Tells the hub the user has looked at a finished session. */
   markSeen: (id: string) => void;
+  /** The user's settings, as kept by the hub. */
+  settings: HubSettings;
+  /** Answers a permission prompt the hub is holding. */
+  answer: (sessionId: string, requestId: string, decision: PromptDecision) => Promise<AnswerResult>;
+  /** Turns answering prompts from screens on or off. */
+  setAnswerPrompts: (on: boolean) => void;
 }
 
 /** Wait before opening a new stream after the browser gave up on the old one. */
@@ -29,6 +38,7 @@ const RECONNECT_MS = 3000;
 export function useHub(onTransition: (transition: Transition) => void): HubView {
   const [sessions, setSessions] = useState<Map<string, AgentSession>>(new Map());
   const [connected, setConnected] = useState(false);
+  const [settings, setSettings] = useState<HubSettings>({ answerPrompts: false });
   const statuses = useRef(new Map<string, SessionStatus>());
   const notify = useRef(onTransition);
   notify.current = onTransition;
@@ -42,6 +52,9 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
       if (event.type === 'snapshot') {
         statuses.current = new Map(event.state.sessions.map((s) => [s.id, s.status]));
         setSessions(new Map(event.state.sessions.map((s) => [s.id, s])));
+        if (event.state.settings) setSettings(event.state.settings);
+      } else if (event.type === 'settings') {
+        setSettings(event.settings);
       } else if (event.type === 'session') {
         const { session } = event;
         const from = statuses.current.get(session.id);
@@ -105,7 +118,26 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
     void fetch(`/api/sessions/${encodeURIComponent(id)}/seen`, { method: 'POST' }).catch(() => undefined);
   }, []);
 
-  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen };
+  const answer = useCallback(async (sessionId: string, requestId: string, decision: PromptDecision): Promise<AnswerResult> => {
+    try {
+      const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ requestId, decision }),
+      });
+      if (response.ok) return 'ok';
+      return response.status === 409 ? 'gone' : 'error';
+    } catch {
+      return 'error';
+    }
+  }, []);
+
+  const setAnswerPrompts = useCallback((on: boolean) => {
+    setSettings((prev) => ({ ...prev, answerPrompts: on }));
+    void fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerPrompts: on }) }).catch(() => undefined);
+  }, []);
+
+  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, answer, setAnswerPrompts };
 }
 
 /**

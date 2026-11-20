@@ -151,6 +151,9 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       autoplayPolicy: 'no-user-gesture-required',
+      // The widget never has focus but must always show the latest state. Without this,
+      // Chromium may treat the window as hidden and skip repaints or slow its timers.
+      backgroundThrottling: false,
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
@@ -205,6 +208,38 @@ async function takeScreenshotIfAsked(): Promise<void> {
   if (process.env.AGENT_WIDGET_SCREENSHOT_EXIT === '1') quit(false);
 }
 
+/** Last known value of the hub's "answer prompts" setting, shown as a tray checkbox. */
+let answerPrompts: boolean | undefined;
+
+/** Reads the hub's settings for the tray menu. Leaves the old value when the hub is not reachable. */
+async function refreshSettings(): Promise<void> {
+  try {
+    const response = await fetch(`${baseUrl}/api/settings`, { headers: { [TOKEN_HEADER]: config.token }, signal: AbortSignal.timeout(1500) });
+    if (!response.ok) return;
+    const next = ((await response.json()) as { answerPrompts?: unknown }).answerPrompts;
+    if (typeof next === 'boolean' && next !== answerPrompts) {
+      answerPrompts = next;
+      refreshTrayMenu();
+    }
+  } catch {
+    // The hub is restarting. The next check picks the setting up again.
+  }
+}
+
+async function setAnswerPrompts(on: boolean): Promise<void> {
+  try {
+    await fetch(`${baseUrl}/api/settings`, {
+      method: 'POST',
+      headers: { [TOKEN_HEADER]: config.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ answerPrompts: on }),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {
+    // Shown as it really is after the next refresh.
+  }
+  await refreshSettings();
+}
+
 function refreshTrayMenu(): void {
   if (!tray) return;
   const visible = win?.isVisible() ?? false;
@@ -212,6 +247,13 @@ function refreshTrayMenu(): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: visible ? 'Hide widget' : 'Show widget', click: () => (visible ? hideWidget() : showWidget()) },
+      {
+        label: 'Answer permission prompts from the widget',
+        type: 'checkbox',
+        checked: answerPrompts === true,
+        enabled: answerPrompts !== undefined,
+        click: (item) => void setAnswerPrompts(item.checked),
+      },
       {
         label: 'Move back to the top-right corner',
         click: () => {
@@ -340,12 +382,15 @@ async function main(): Promise<void> {
   registerIpc();
   // The tray comes first, so there is always a way to quit even if the page never loads.
   createTray();
+  void refreshSettings();
   await createWindow();
 
   // If the hub stops for any reason, start it again. The page reconnects by itself.
+  // The settings are read again too, in case a screen changed them.
   setInterval(() => {
     void hubIsUp().then((up) => {
       if (!up && !quitting) startHub();
+      else void refreshSettings();
     });
   }, HUB_CHECK_MS);
 }

@@ -67,6 +67,8 @@ export function deriveActivity(session: AgentSession): string {
     case 'idle':
       return session.steps.length > 0 || session.lastMessage ? 'Finished, waiting for you' : 'Ready';
     default: {
+      if (session.permission?.answeredWith === 'allow') return 'You allowed it. Continuing…';
+      if (session.permission?.answeredWith === 'deny') return 'You denied it';
       const { current } = taskProgress(session.tasks);
       if (current) return current.activeForm ?? current.subject;
       const running = [...session.steps].reverse().find((s) => s.status === 'running');

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentSession } from '../../shared/types';
+import type { AgentSession, Host } from '../../shared/types';
 import type { SessionStore } from '../store';
 import { finishRunningSteps, newSession, setStatus } from '../session';
 import { reduceClaudeHook, sanitizeClaudePayload } from './reducer';
@@ -117,6 +117,19 @@ export class ClaudeSource {
       if (this.store.restore(checked)) restored += 1;
     }
     return restored;
+  }
+
+  /**
+   * Which program runs a session. Normally known from the transcript already. If it is not,
+   * the transcript is read now, because deciding whether to hold a prompt depends on it.
+   */
+  async hostOf(sessionId: string): Promise<Host> {
+    const session = this.store.get(sessionId);
+    if (!session) return 'unknown';
+    if (session.host !== 'unknown' || !session.transcriptPath) return session.host;
+    const host = hostFromEntrypoint((await readTranscriptMeta(session.transcriptPath)).entrypoint);
+    if (host !== 'unknown') this.store.mutate(sessionId, (prev) => (prev && prev.host === 'unknown' ? { ...prev, host } : undefined));
+    return host;
   }
 
   /** Forgets bookkeeping for sessions the store no longer holds. Called on the hub's sweep timer. */

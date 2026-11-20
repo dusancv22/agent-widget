@@ -79,6 +79,22 @@ export interface PendingPermission {
   key?: string;
   /** Hub-internal: the subagent that asked, or undefined for the main agent. */
   agentId?: string;
+  /**
+   * Present while the hub is holding this prompt open, so a screen can answer it. A screen
+   * sends this id back with the answer, which makes a stale click harmless.
+   */
+  requestId?: string;
+  /** What the user answered from a screen. Kept until the agent moves on. */
+  answeredWith?: 'allow' | 'deny';
+}
+
+/** Settings the user can change from a screen. Kept by the hub. */
+export interface HubSettings {
+  /**
+   * Hold permission prompts from VS Code and Claude app chats so they can be answered from
+   * a screen. The prompt in the chat itself keeps working either way.
+   */
+  answerPrompts: boolean;
 }
 
 /** A question the agent is currently asking the user. */
@@ -135,13 +151,27 @@ export interface AgentSession {
 export interface HubState {
   hubVersion: string;
   sessions: AgentSession[];
+  settings: HubSettings;
 }
 
 /** Messages on the live event stream (`GET /api/events`, Server-Sent Events). */
 export type HubEvent =
   | { type: 'snapshot'; state: HubState }
   | { type: 'session'; session: AgentSession }
-  | { type: 'removed'; id: string };
+  | { type: 'removed'; id: string }
+  | { type: 'settings'; settings: HubSettings };
+
+/** Answer a screen can give to a held permission prompt. */
+export type PromptDecision = 'allow' | 'deny';
+
+/**
+ * Hosts that show their own permission prompt at the same time as the hub receives it, so
+ * the hub may hold the prompt without delaying anything. Tested for the VS Code extension;
+ * the Claude app hosts Claude Code the same way. Terminal sessions were not tested.
+ */
+export function canAnswerFromScreen(host: Host): boolean {
+  return host === 'vscode' || host === 'desktop';
+}
 
 /** Counts used by the progress bar. */
 export interface TaskProgress {

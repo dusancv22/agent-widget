@@ -28,7 +28,7 @@ To look at the UI without a person at the screen: quit the widget, then `node sc
 
 ## Rules that must not be broken
 
-1. **The hub must never slow down or block an agent session.** The hook endpoint answers every call with an empty `200` straight away. Do not add awaits before the response, and do not return a non-empty body unless the task is the interactive phase described in `PLANNING.md`.
+1. **The hub must never slow down or block an agent session.** The hook endpoint answers every call with an empty `200` straight away. The only exception is a permission prompt held by `src/hub/claude/permissions.ts`, which is safe because the chat shows its own prompt at the same time (proven in `docs/PROOF-TEST.md`, sections 10 and 11). Do not hold anything else, and do not hold prompts from hosts that were not tested (terminal sessions).
 2. **The hook installer edits the user's global Claude Code settings.** It must only add and remove its own entries, always back up first, refuse invalid JSON, and write atomically. Any change to `src/hub/claude/hooks-installer.ts` needs its tests updated and passing. Preview against a copy with `AGENT_WIDGET_CLAUDE_SETTINGS`.
 3. **Screens get data only from the hub's API.** Do not read transcripts or session files from the Electron shell or the UI.
 4. **Everything from outside is untrusted input**: hook payloads, Codex session lines, IPC messages from the page. Keep the defensive parsing.

@@ -36,7 +36,13 @@ export function parseSessions(text: string, now: number): AgentSession[] {
   for (const entry of list) {
     if (!looksLikeSession(entry)) continue;
     if (entry.status === 'ended' || now - entry.updatedAt > MAX_AGE_MS) continue;
-    sessions.push({ ...entry, unread: entry.unread === true, dismissed: entry.dismissed === true });
+    sessions.push({
+      ...entry,
+      unread: entry.unread === true,
+      dismissed: entry.dismissed === true,
+      // A held prompt does not survive a restart: its connection to Claude Code is gone.
+      permission: entry.permission ? { ...entry.permission, requestId: undefined } : undefined,
+    });
   }
   return sessions;
 }

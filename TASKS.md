@@ -69,13 +69,15 @@ These need a person at the screen or a tool that was not running during the buil
 
 ## Phase 2: desktop widget, interactive (next)
 
-- [ ] Test a held `PermissionRequest` call against the VS Code prompt in one chat only
-- [ ] Hub: keep permission requests open, with a timeout and a clean release when VS Code answers first
-- [ ] API: answer a permission request (allow, deny)
-- [ ] UI: Allow and Deny buttons, and the "Allowed" confirmation state
+- [x] Test a held `PermissionRequest` call against the VS Code prompt (`scripts/proof/held-hook-proof.mjs`: seven scenarios, all pass)
+- [x] Hub: keep permission requests open, with a timeout and a clean release when VS Code answers first (`PermissionDesk`)
+- [x] API: answer a permission request (allow, deny), with stale clicks refused
+- [x] UI: Allow and Deny buttons, and the "You allowed it" / "You denied it" state
+- [x] End-to-end test against the real hub (`scripts/proof/answer-from-widget-proof.mjs`)
 - [ ] Answer a question: options, free text, more than one question
 - [ ] Let the widget take keyboard focus only while a text answer is being typed
-- [ ] A setting to turn interactive answering off
+- [x] A setting to turn answering on and off (tray menu and a link under a waiting prompt; off by default)
+- [ ] Answer one real prompt from the widget and check that the VS Code chat hides its own prompt
 - [ ] Tests for the pending-request logic
 
 ## Phase 3: hub-run agents

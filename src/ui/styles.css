@@ -936,3 +936,36 @@ html:not(.in-desktop) .panel {
   box-shadow: 0 0 0 1px rgba(11, 27, 46, 0.6);
   vertical-align: 0;
 }
+/* ---------- Answering a prompt from the widget ---------- */
+
+.ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ask__problem {
+  color: var(--fail);
+  font-size: 11.5px;
+}
+
+.ask__hint {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.linkbtn {
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.linkbtn:hover {
+  color: var(--ink);
+}

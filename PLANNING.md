@@ -83,7 +83,7 @@ Each phase is tested on the desktop before the next one starts. The phone comes 
 
 | Item | Notes |
 |---|---|
-| A held hook call and the VS Code prompt | Phase 2 depends on the two running side by side. The documentation says they do. It must be confirmed in one test chat before it is enabled for all chats. |
+| A held hook call and the VS Code prompt | Resolved on 2026-11-20: they run side by side, the first answer wins, and a late answer is ignored (`docs/PROOF-TEST.md`, section 10). Claude Code does not release a held call when VS Code answers, so the hub releases it itself. Terminal sessions were not tested and are not held. |
 | Codex live behaviour | The adapter was written from recorded files. It needs a look at a live Codex task, and a decision on whether Codex's own hook or notify system would give better data. |
 | The Claude desktop app | Expected to be covered by the same hooks. Not seen live. There is no jump to its chats yet. Cowork sessions run in a virtual machine and are probably not reachable. |
 | Jumping with several VS Code windows | Works in the case tested. Needs trying with a different window used last. |

@@ -316,7 +316,8 @@ function revive(session: AgentSession): void {
 
 /** Sets the status from what the session is waiting on, if anything. */
 function settle(session: AgentSession, now: number): void {
-  if (session.permission) setStatus(session, 'needs_permission', now);
+  // A prompt the user already answered from a screen no longer blocks the agent.
+  if (session.permission && !session.permission.answeredWith) setStatus(session, 'needs_permission', now);
   else if (session.question) setStatus(session, 'asking', now);
   else setStatus(session, 'working', now);
 }

@@ -4,7 +4,7 @@ Agent Widget learns what Claude Code is doing through hooks: Claude Code calls a
 
 ## What is installed
 
-`npm run hooks:install` adds one entry for each of eleven events to the user-level settings file, `%USERPROFILE%\.claude\settings.json`. Every entry looks like this:
+`npm run hooks:install` adds one entry for each of eleven events to the user-level settings file, `%USERPROFILE%\.claude\settings.json`. Every entry looks like this (the `PermissionRequest` entry has `"timeout": 1800` instead, see [Answering permission prompts](#answering-permission-prompts)):
 
 ```json
 {
@@ -78,7 +78,7 @@ The token in the `headers` field stops other programs and web pages from posting
 
 It is written in plain text in `settings.json`. Treat that file, and its backups, as private. To replace the token: delete `config.json`, start the hub and run `npm run hooks:install`, which rewrites the entries with the new value.
 
-## Answering permission prompts (planned)
+## Answering permission prompts
 
 The `PermissionRequest` hook can also answer a prompt. If the response body contains a decision, Claude Code applies it:
 
@@ -91,9 +91,18 @@ The `PermissionRequest` hook can also answer a prompt. If the response body cont
 }
 ```
 
-This is how the widget's future Allow and Deny buttons will work: the hub will keep the hook call open until the user clicks. It was proven to work on this machine (see [PROOF-TEST.md](PROOF-TEST.md)). It is not enabled in this version. The hub always answers with an empty body.
+This is how the widget's Allow and Deny buttons work: the hub keeps the hook call open until the user clicks. It was proven on this machine that the VS Code prompt still appears at the same moment and that whichever answer comes first decides, including when a click in the widget arrives just after an answer in VS Code (see [PROOF-TEST.md](PROOF-TEST.md), section 10).
 
-Answering a question works the same way: an `allow` decision for the `AskUserQuestion` tool that carries the chosen answers in `updatedInput`.
+How the hub uses it, when **Answer permission prompts from the widget** is turned on (tray menu, or the link under a waiting prompt; off by default):
+
+- It holds the call only for chats in VS Code and the Claude app, whose own prompt appears at the same time. Terminal sessions are never held.
+- It never holds questions (`AskUserQuestion`) or plan approvals (`ExitPlanMode`), which need more than allow or deny. Those are answered in the chat for now.
+- It lets go, with an empty answer, as soon as the chat moves on: the tool finishes, the agent starts another call, the turn ends, or the session closes. Claude Code does not release a held call by itself when the prompt is answered in the chat.
+- It lets go after 25 minutes at the latest. The hook's own timeout is 30 minutes, so the hub always lets go first. That is why the `PermissionRequest` entry has a longer timeout than the others.
+- Only one prompt per session is held. A newer prompt replaces an older one, which stays answerable in the chat.
+- A click on a prompt that was already answered, replaced or closed gets a "409" and changes nothing.
+
+Answering a question works the same way: an `allow` decision for the `AskUserQuestion` tool that carries the chosen answers in `updatedInput`. That is the next step.
 
 ## Commands
 

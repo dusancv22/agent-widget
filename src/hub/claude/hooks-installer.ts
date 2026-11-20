@@ -32,6 +32,18 @@ export const HOOK_EVENTS = [
  */
 const HOOK_TIMEOUT_SECONDS = 5;
 
+/**
+ * The PermissionRequest call may be held open while the user decides in the widget, so it
+ * gets a long timeout. The hub always lets go before this (MAX_HOLD_MS in permissions.ts),
+ * and Claude Code shows its own prompt meanwhile, so the agent is never stuck on it.
+ */
+const PERMISSION_TIMEOUT_SECONDS = 30 * 60;
+
+/** Timeout written into the hook entry for an event. */
+export function hookTimeout(event: string): number {
+  return event === 'PermissionRequest' ? PERMISSION_TIMEOUT_SECONDS : HOOK_TIMEOUT_SECONDS;
+}
+
 /** Number of our own backups of settings.json to keep. */
 const BACKUPS_TO_KEEP = 3;
 const BACKUP_MARKER = '.agent-widget-backup-';
@@ -126,7 +138,7 @@ export function withWidgetHooks(settings: ClaudeSettings, config: HubConfig): Cl
         {
           type: 'http',
           url: `${hubUrl(config)}${CLAUDE_HOOK_PATH}`,
-          timeout: HOOK_TIMEOUT_SECONDS,
+          timeout: hookTimeout(event),
           headers: { [TOKEN_HEADER]: config.token },
         },
       ],
@@ -141,7 +153,7 @@ export interface HooksStatus {
   /** Events that have a widget hook pointing at the current hub URL and token. */
   installed: string[];
   missing: string[];
-  /** Widget hooks exist but point at another port or carry an old token. */
+  /** Widget hooks exist but point at another port, carry an old token or have an old timeout. */
   stale: boolean;
 }
 
@@ -155,7 +167,7 @@ export function hooksStatus(settings: ClaudeSettings, config: HubConfig): HooksS
     const ours = handlers.filter(isWidgetHandler);
     const current = ours.some((h) => {
       const headers = h.headers as Record<string, unknown> | undefined;
-      return h.url === expectedUrl && headers?.[TOKEN_HEADER] === config.token;
+      return h.url === expectedUrl && headers?.[TOKEN_HEADER] === config.token && h.timeout === hookTimeout(event);
     });
     if (current) installed.push(event);
     else if (ours.length > 0) stale = true;

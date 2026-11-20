@@ -130,11 +130,58 @@ The foreground application did not change at any point. An earlier version measu
 | First (no saved list yet, looks back 12 hours) | restored 0, found 11 | 11 |
 | Second | restored 11, found 0 | The same 11, with the same statuses |
 
+## 10. Holding a permission prompt in the hub
+
+**Why.** The Allow and Deny buttons work by keeping Claude Code's `PermissionRequest` hook call open until the user clicks. That is only safe if the prompt in VS Code still appears straight away and still works while the hub holds the call. If Claude Code waited for the hook before showing its own prompt, every permission prompt would stall.
+
+**How.** `scripts/proof/held-hook-proof.mjs` runs throwaway sessions through the Agent SDK 0.3.329, the way the VS Code extension hosts Claude Code, on the binary bundled with the extension (2.1.329). The SDK's permission callback plays the VS Code prompt, and a small local server plays the hub. Each session is asked to run one command that needs permission. The hook was passed to these sessions only.
+
+**Result: all seven scenarios pass.**
+
+| Scenario | Prompt shown in VS Code | Who decided | Command | The other side |
+|---|---|---|---|---|
+| A. VS Code allows while the hub holds | Same moment as the hook | VS Code, after 3 s | Ran | The held call stayed open until the session ended |
+| B. The hub allows first | Same moment | The hub, after 2.5 s | Ran | VS Code prompt withdrawn at once |
+| C. The hub denies first | Same moment | The hub | Did not run | VS Code prompt withdrawn at once |
+| D. VS Code denies while the hub holds | Same moment | VS Code | Did not run | The held call stayed open until the session ended |
+| E. The hub's hook times out after 4 s, VS Code allows at 7 s | Same moment | VS Code | Ran | The time-out did not deny anything |
+| F. VS Code denies, the hub allows 0.8 s later | Same moment | VS Code | Did not run | The late "allow" reached Claude Code and was ignored |
+| G. VS Code allows, the hub denies 0.8 s later | Same moment | VS Code | Ran | The late "deny" was ignored |
+
+What this means for the design:
+
+- Holding is safe: the VS Code prompt is never hidden or delayed, and the first answer wins.
+- A late click in the widget can never override an answer already given in VS Code (F and G).
+- **Claude Code does not release a held call when VS Code answers first** (A and D). The hub therefore releases it itself, as soon as the session's next events show the prompt was settled, using the same rules the status reducer already uses.
+- Only hosts that run the prompt in parallel were tested: the VS Code extension, and by the same mechanism the Claude desktop app. A terminal session shows its prompt in a different way that was not tested, so the hub does not hold prompts from terminal sessions.
+
+**Repeat.** `node scripts\proof\held-hook-proof.mjs`, or name scenarios: `node scripts\proof\held-hook-proof.mjs F G`. Each scenario is one short request on the smallest model.
+
+## 11. Allow and Deny end to end, against the real hub
+
+**How.** `scripts/proof/answer-from-widget-proof.mjs` runs throwaway sessions through the Agent SDK, set up like a VS Code chat: the hub's real hook entries (built by the installer), the VS Code extension's binary, and the VS Code entry point. Their own permission prompt is never answered, so only the hub can decide. The script answers through the same API as the widget's buttons, then puts the setting back and removes the test sessions.
+
+**Result (run four times on 2026-11-20, all passing):**
+
+| Scenario | Held by the hub | Answer | Command | VS Code prompt |
+|---|---|---|---|---|
+| Answering on, Allow | Yes, at the same moment the prompt appeared | HTTP 200 | Ran about half a second later | Withdrawn at the moment of the click |
+| Answering on, Deny | Yes | HTTP 200 | Did not run, the agent replied that it was refused | Withdrawn |
+| Answering off, VS Code allows | No | | Ran | Answered as before |
+
+A recording of the hub's event stream during one run shows each session going from "working" to "needs permission" with a request id, to "You allowed it" or "You denied it", to closed, in that order.
+
+The widget was captured on screen while a prompt was held. It showed the row at the top with "Needs your permission", the command, and **Allow**, **Deny** and **Open in VS Code**. In two earlier captures the screen still showed an older picture of the widget although the hub had already sent the update. The cause was not pinned down. Background throttling was turned off for the widget window as a precaution, which keeps Chromium painting a window it might otherwise consider hidden.
+
+**Repeat.** With the hub running: `node scripts\proof\answer-from-widget-proof.mjs`. Set `ANSWER_DELAY_MS` to pause before each click, for example to look at the widget.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
 |---|---|---|
-| A held hook racing the VS Code prompt | The Allow button will keep the hook call open. The documentation says the hook and the VS Code prompt run side by side and the first answer wins. If the held call hid the VS Code prompt instead, every permission prompt would stall. | Before enabling Allow and Deny: hold the call for one test chat only, and confirm the VS Code prompt still appears and still works. |
+| Whether the VS Code chat removes its prompt when the widget answers | Sections 10 and 11 show the prompt is withdrawn in the SDK. Whether the extension's interface then hides it was not watched on screen. | Answer one prompt from the widget and look at the chat. |
+| Whether the widget always repaints at once | Two of four captures showed an older picture (section 11). Background throttling is now off. | Watch the widget when a prompt arrives. |
+| A held prompt in a terminal session | Not tested, so the hub does not hold prompts from terminal sessions. | A manual test in an interactive terminal. |
 | Codex seen live | The Codex adapter was written from session files recorded by the Codex desktop app (0.169) and is tested against synthetic files. No Codex session ran during the build. | Start a Codex task and check that a row appears and follows it. |
 | The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. |
 | Jump with several VS Code windows where another window was used last | The link is handled by the window used last. The widget brings the right window forward first, which worked in the one case tested. | Use a chat in window A, then click the arrow of a chat that belongs to window B. |

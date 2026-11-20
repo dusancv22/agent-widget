@@ -5,7 +5,7 @@ import { usePanelResize, useWindowDrag } from './drag';
 import { useHub, useStoredFlag, useStoredNumber, useTick } from './hub';
 import { Icon } from './icons';
 import { SessionDetail } from './SessionDetail';
-import { SessionRow } from './SessionRow';
+import { type PromptActions, SessionRow } from './SessionRow';
 import { Solid } from './Solid';
 import { playAttention, playDone } from './sounds';
 
@@ -84,6 +84,11 @@ export function App(): ReactElement {
     hub.markSeen(session.id);
     window.agentWidget?.openSession({ provider: session.provider, host: session.host, id: session.id, cwd: session.cwd });
   };
+  const promptFor = (session: AgentSession): PromptActions => ({
+    enabled: hub.settings.answerPrompts,
+    enable: () => hub.setAnswerPrompts(true),
+    answer: (decision) => hub.answer(session.id, session.permission?.requestId ?? '', decision),
+  });
   const dismiss = (session: AgentSession): void => {
     if (selectedId === session.id) setSelectedId(undefined);
     hub.dismiss(session.id);
@@ -162,6 +167,7 @@ export function App(): ReactElement {
             <SessionDetail
               session={selected}
               look={lookOf(selected)}
+              prompt={promptFor(selected)}
               now={now}
               onBack={() => setSelectedId(undefined)}
               onOpen={() => open(selected)}
@@ -178,6 +184,7 @@ export function App(): ReactElement {
                   key={session.id}
                   session={session}
                   look={lookOf(session)}
+                  prompt={promptFor(session)}
                   now={now}
                   onSelect={() => select(session)}
                   onOpen={() => open(session)}

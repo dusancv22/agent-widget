@@ -1,7 +1,8 @@
-import type { ReactElement } from 'react';
-import { type AgentSession, type TaskItem, isYourTurn, needsAttention, taskProgress } from '../shared/types';
+import { type ReactElement, useEffect, useState } from 'react';
+import { type AgentSession, type PromptDecision, type TaskItem, canAnswerFromScreen, isYourTurn, needsAttention, taskProgress } from '../shared/types';
 import type { Look } from './appearance';
 import { canOpen } from './bridge';
+import type { AnswerResult } from './hub';
 import { attentionLabel, hostLabel, since, whereLabel, yourTurnLabel } from './format';
 import { Icon, StepState } from './icons';
 import { Solid } from './Solid';
@@ -64,11 +65,45 @@ export function stateClasses(base: string, session: AgentSession): string {
   return `${base} ${base}--${session.status}${isYourTurn(session) ? ` ${base}--yourturn` : ''}`;
 }
 
-/** What the agent is waiting for, with the way to answer it. Shared by the row and the detail view. */
-export function AttentionBlock({ session, onOpen }: { session: AgentSession; onOpen: () => void }): ReactElement | null {
+/** What a row needs to answer a permission prompt from the widget. */
+export interface PromptActions {
+  /** Whether answering prompts from screens is turned on. */
+  enabled: boolean;
+  /** Turns it on, for the prompts that come next. */
+  enable: () => void;
+  /** Sends Allow or Deny for the prompt the hub is holding. */
+  answer: (decision: PromptDecision) => Promise<AnswerResult>;
+}
+
+/**
+ * What the agent is waiting for, with the way to answer it. Shared by the row and the
+ * detail view. When the hub is holding the prompt, it can be answered right here.
+ */
+export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSession; onOpen: () => void; prompt: PromptActions }): ReactElement | null {
+  const [sending, setSending] = useState<PromptDecision | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const requestId = session.permission?.requestId;
+  // A new prompt starts with clean buttons.
+  useEffect(() => {
+    setSending(null);
+    setProblem(null);
+  }, [requestId]);
+
   if (!needsAttention(session)) return null;
   const { permission, question } = session;
-  const answerable = canOpen(session.host);
+  const canJump = canOpen(session.host);
+  const host = hostLabel(session.host);
+  const heldHere = session.status === 'needs_permission' && Boolean(requestId);
+  const couldBeHeld = session.status === 'needs_permission' && canAnswerFromScreen(session.host);
+
+  const send = async (decision: PromptDecision): Promise<void> => {
+    setSending(decision);
+    setProblem(null);
+    const result = await prompt.answer(decision);
+    if (result === 'ok') return;
+    setSending(null);
+    setProblem(result === 'gone' ? `Already answered in ${host}.` : 'Could not reach the hub. Try again.');
+  };
 
   return (
     <div className="ask">
@@ -89,12 +124,43 @@ export function AttentionBlock({ session, onOpen }: { session: AgentSession; onO
           {question.total > 1 && <p className="ask__more">and {question.total - 1} more question{question.total > 2 ? 's' : ''}</p>}
         </>
       )}
-      {answerable ? (
+      {heldHere ? (
+        <div className="ask__actions">
+          <button type="button" className="btn btn--signal" disabled={sending !== null} onClick={() => void send('allow')}>
+            {sending === 'allow' ? 'Allowing…' : 'Allow'}
+          </button>
+          <button type="button" className="btn" disabled={sending !== null} onClick={() => void send('deny')}>
+            {sending === 'deny' ? 'Denying…' : 'Deny'}
+          </button>
+          {canJump && (
+            <button type="button" className="btn btn--quiet" onClick={onOpen}>
+              Open in {host}
+            </button>
+          )}
+        </div>
+      ) : canJump ? (
         <button type="button" className="btn btn--signal" onClick={onOpen}>
-          Answer in {hostLabel(session.host)}
+          Answer in {host}
         </button>
       ) : (
-        <p className="ask__more">Answer it in the {hostLabel(session.host)}.</p>
+        <p className="ask__more">Answer it in the {host}.</p>
+      )}
+      {problem && (
+        <p className="ask__problem" role="status">
+          {problem}
+        </p>
+      )}
+      {couldBeHeld && !heldHere && !prompt.enabled && (
+        <p className="ask__hint">
+          To answer prompts here,{' '}
+          <button type="button" className="linkbtn" onClick={prompt.enable}>
+            turn on answering from the widget
+          </button>
+          .
+        </p>
+      )}
+      {couldBeHeld && !heldHere && prompt.enabled && !problem && (
+        <p className="ask__hint">This one can only be answered in {host}. The next ones can be answered here.</p>
       )}
     </div>
   );
@@ -104,6 +170,8 @@ export interface SessionRowProps {
   session: AgentSession;
   /** Shape and colour of the character. The colour stands for the project. */
   look: Look;
+  /** Answering a held permission prompt. */
+  prompt: PromptActions;
   now: number;
   onSelect: () => void;
   onOpen: () => void;
@@ -111,7 +179,7 @@ export interface SessionRowProps {
 }
 
 /** One agent in the list. */
-export function SessionRow({ session, look, now, onSelect, onOpen, onDismiss }: SessionRowProps): ReactElement {
+export function SessionRow({ session, look, prompt, now, onSelect, onOpen, onDismiss }: SessionRowProps): ReactElement {
   return (
     <li className={stateClasses('row', session)}>
       <div className="row__line">
@@ -140,7 +208,7 @@ export function SessionRow({ session, look, now, onSelect, onOpen, onDismiss }: 
           </button>
         </span>
       </div>
-      <AttentionBlock session={session} onOpen={onOpen} />
+      <AttentionBlock session={session} onOpen={onOpen} prompt={prompt} />
     </li>
   );
 }

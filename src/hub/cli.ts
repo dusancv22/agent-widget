@@ -46,7 +46,7 @@ async function main(): Promise<number> {
       console.log(`Settings file: ${settingsPath}`);
       console.log(`Installed (${status.installed.length}/${HOOK_EVENTS.length}): ${status.installed.join(', ') || 'none'}`);
       if (status.missing.length > 0) console.log(`Missing: ${status.missing.join(', ')}`);
-      if (status.stale) console.log('Some hooks point at an old port or token. Run install-hooks to refresh them.');
+      if (status.stale) console.log('Some hooks are from an older version (port, token or timeout). Run install-hooks to refresh them.');
       return status.missing.length === 0 ? 0 : 1;
     }
 

@@ -27,12 +27,13 @@ Version 0.1.0 covers **monitoring**:
 - a detail view: the agent's plan, its latest steps, its last shell command and output
 - agents waiting for permission or asking a question are pinned to the top, with the command or question shown
 - agents that have finished are pinned below those until you look at them
+- Allow and Deny for permission prompts, right on the row (opt-in)
 - a working agent is visibly animated, so a glance tells working from waiting
 - chats of the same project share a colour
 - a button that brings the right VS Code chat tab to the front
 - move the widget, set its height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
 
-Not built yet: answering a permission prompt or a question from the widget, starting agents, and the phone web app. See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
+Not built yet: answering a question from the widget, starting agents, and the phone web app. See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
 
 ## Requirements
 
@@ -57,6 +58,7 @@ To have it start when you sign in to Windows, right-click the tray icon and tick
 
 ## Using it
 
+- **Answer a permission prompt here:** right-click the tray icon and tick **Answer permission prompts from the widget** (or use the link under a waiting prompt). From then on, a VS Code or Claude app chat that asks for permission shows **Allow** and **Deny** on its row. The prompt in the chat still works too: whichever you answer first counts, and the other one is ignored. Questions, plan approvals and terminal sessions are still answered in the chat.
 - **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
 - **See details:** click a row. The back arrow returns to the list.
 - **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.
@@ -118,6 +120,7 @@ The **hub** is a small background program that holds all the state. The widget w
 | `%USERPROFILE%\.agent-widget\hub.log` | The hub's log |
 | `%USERPROFILE%\.agent-widget\sessions.json` | The saved list of agents, so a restart does not forget quiet chats. It holds what the widget shows, including command lines and short excerpts of output. |
 | `%USERPROFILE%\.agent-widget\window.json` | The widget's remembered position |
+| `%USERPROFILE%\.agent-widget\settings.json` | Your settings, such as whether prompts can be answered from the widget |
 | `%USERPROFILE%\.claude\settings.json` | Claude Code's settings, where the hooks are installed |
 
 Nothing is sent off this computer. The hub listens on the local loopback address only.
