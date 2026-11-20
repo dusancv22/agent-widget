@@ -38,6 +38,8 @@ Owner feedback:
 - [x] A finished agent gets its own mark (mint edge, tick badge, "your turn") and moves to the top until it is looked at
 - [x] Test sessions left over from the proof test no longer appear: start-up discovery skips sessions whose folder is gone, and reads whether each chat is mid-turn or finished
 
+- [x] The list of agents survives a restart of the hub: it is saved to disk, restored on start and checked against each chat's transcript. Before this, a restart kept only chats active in the previous 20 minutes.
+
 Independent code review (details in `docs/PROOF-TEST.md`):
 
 - [x] A permission prompt is tied to its own tool call, so parallel calls and subagents do not clear it
@@ -58,6 +60,7 @@ These need a person at the screen or a tool that was not running during the buil
 - [ ] Start a Code session in the Claude desktop app and confirm a row appears
 - [ ] With two VS Code windows, use a chat in one, then click the arrow of a chat in the other
 - [ ] Drag the widget, restart it, and confirm it comes back in the same place
+- [ ] Remove the chats from the restored list that you have since closed (the first start after this change listed every chat from the last 12 hours)
 - [ ] Watch a chat that runs several tools at once while one waits for permission, and confirm the row stays on "needs permission"
 - [ ] Let an agent finish, then read it in VS Code without touching the widget, and decide whether the "your turn" mark staying on is acceptable
 - [ ] Tick "Start with Windows" in the tray menu, sign out and in, and confirm it starts

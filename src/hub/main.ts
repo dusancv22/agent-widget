@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ClaudeSource } from './claude/source';
+import { ClaudeSource, DISCOVERY_WINDOW_MS, FIRST_RUN_DISCOVERY_WINDOW_MS } from './claude/source';
 import { CodexWatcher } from './codex/watcher';
-import { hubHome, hubUrl, isOurHub, loadConfig, logPath } from './config';
+import { hubHome, hubUrl, isOurHub, loadConfig, logPath, sessionsPath } from './config';
+import { SessionPersister, loadSessions } from './persist';
+import { deriveActivity, setStatus } from './session';
 import { HubServer } from './server';
 import { SessionStore } from './store';
 
@@ -30,12 +32,16 @@ async function main(): Promise<void> {
   const store = new SessionStore();
   const claude = new ClaudeSource(store);
   const codex = new CodexWatcher(store, undefined, undefined, log);
+  const persister = new SessionPersister(store, sessionsPath(), log);
+  /** No saved list yet means this is the first start (or the first after this feature arrived). */
+  const firstRun = !fs.existsSync(sessionsPath());
 
   let stopping = false;
   const shutdown = (reason: string): void => {
     if (stopping) return;
     stopping = true;
     log(`stopping (${reason})`);
+    persister.flush();
     claude.dispose();
     codex.stop();
     void server.close().finally(() => process.exit(0));
@@ -66,9 +72,25 @@ async function main(): Promise<void> {
   }
 
   log(`hub ${version} listening on ${hubUrl(config)} (pid ${process.pid})`);
-  const discovered = await claude.discover();
+
+  // Bring back the list from before the restart, then look for chats that started since.
+  const saved = loadSessions(sessionsPath(), Date.now());
+  let restored = await claude.restore(saved);
+  for (const session of saved) {
+    if (session.provider !== 'codex') continue;
+    // A Codex session cannot be re-checked cheaply. If it was busy and has been silent
+    // since, show it as quiet. The watcher corrects it if its file is still being written.
+    if (session.status === 'working' && Date.now() - session.updatedAt > 5 * 60 * 1000) {
+      setStatus(session, 'idle', session.updatedAt);
+      session.activity = deriveActivity(session);
+    }
+    if (store.restore(session)) restored += 1;
+  }
+  const discovered = await claude.discover(firstRun ? FIRST_RUN_DISCOVERY_WINDOW_MS : DISCOVERY_WINDOW_MS);
   const codexFound = codex.start();
-  log(`found ${discovered} recent Claude Code session(s); Codex ${codexFound ? 'is being watched' : 'was not found'}`);
+  persister.start();
+  persister.flush();
+  log(`restored ${restored} saved session(s), found ${discovered} more recent Claude Code session(s); Codex ${codexFound ? 'is being watched' : 'was not found'}`);
 
   setInterval(() => {
     store.sweep(Date.now());

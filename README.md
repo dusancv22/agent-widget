@@ -115,6 +115,7 @@ The **hub** is a small background program that holds all the state. The widget w
 |---|---|
 | `%USERPROFILE%\.agent-widget\config.json` | The hub's port and its secret token |
 | `%USERPROFILE%\.agent-widget\hub.log` | The hub's log |
+| `%USERPROFILE%\.agent-widget\sessions.json` | The saved list of agents, so a restart does not forget quiet chats. It holds what the widget shows, including command lines and short excerpts of output. |
 | `%USERPROFILE%\.agent-widget\window.json` | The widget's remembered position |
 | `%USERPROFILE%\.claude\settings.json` | Claude Code's settings, where the hooks are installed |
 
@@ -123,6 +124,8 @@ Nothing is sent off this computer. The hub listens on the local loopback address
 ## Troubleshooting
 
 **A row says "Needs your permission" after you already allowed it.** Claude Code sends no signal at the moment a prompt is answered. The row updates when the command finishes, which can take a while for a long command.
+
+**A chat I closed is still listed, or an old chat came back after a restart.** The widget only learns that a chat was closed while the hub is running. A chat closed while the hub was stopped stays listed as finished until you remove it with its cross, or for 12 hours. The very first start also lists every chat used in the last 12 hours, because it has no saved list yet.
 
 **The widget shows no agents.** Run `npm run hub:status`. If `hooksReceived` stays at 0 while you use a chat, run `npm run hooks:status` and reinstall the hooks if any are missing.
 

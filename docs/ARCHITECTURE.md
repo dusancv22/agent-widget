@@ -36,6 +36,7 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `config.ts` | Config folder, port and secret token. |
 | `server.ts` | HTTP server: hook endpoint, API, event stream, static UI files. |
 | `store.ts` | `SessionStore`, the in-memory list of sessions. Announces every change. |
+| `persist.ts` | Saves the list to disk and reads it back after a restart. |
 | `session.ts` | Helpers for building and updating a session object. |
 | `text.ts` | Small text helpers. |
 | `cli.ts` | Commands for installing hooks and checking or stopping the hub. |
@@ -154,7 +155,21 @@ Rules in the Claude Code reducer that are easy to get wrong:
 - a session that still says "working" after three hours without any event is set to idle, because it most likely stopped without reporting it
 - a session blocked on a prompt is never touched, however long the user is away
 
-When the hub starts, it lists Claude Code transcripts changed in the last 20 minutes so chats that are already open appear straight away. For each one it reads the end of the transcript to tell whether the conversation stops on a finished reply or in the middle of a turn, and skips sessions started by scripts and sessions whose folder no longer exists. This is a guess that the next hook event replaces. Such sessions are not flagged as unread, because the hub cannot know whether the user has already seen them.
+### Surviving a restart
+
+The list lives in memory, so without help a restart of the hub (an update, a reboot, a crash) would forget every chat that is open but quiet. To prevent that, the store is written to `~/.agent-widget/sessions.json` at most every 1.5 seconds after a change, and once more on shutdown. The file is written under a temporary name and renamed.
+
+On start the hub reads the file back, skipping closed sessions, sessions older than twelve hours and anything that does not look like a session. A session that was busy when it was saved may have finished while the hub was away, so each Claude Code session is checked against the end of its transcript (`reconcileRestored` in `claude/source.ts`):
+
+- one that was not busy comes back unchanged
+- one that was busy and is still in the middle of a turn stays as it was (a working one only if its transcript changed in the last five minutes)
+- one whose turn has ended comes back as finished, and is flagged "your turn" if it ended with a normal reply, because the widget never showed that result
+
+A saved session never replaces one that is already in the store. Dismissed sessions are saved too, so they stay dismissed.
+
+What a restart cannot recover: a chat that was closed while the hub was not running. No close event was received, so it comes back as finished and stays until it is removed by hand or ages out.
+
+When the hub starts, it also lists Claude Code transcripts changed in the last 20 minutes so chats that are already open appear straight away. The first time, when there is no saved list yet, it looks back twelve hours instead. For each one it reads the end of the transcript to tell whether the conversation stops on a finished reply or in the middle of a turn, and skips sessions started by scripts and sessions whose folder no longer exists. This is a guess that the next hook event replaces. Such sessions are not flagged as unread, because the hub cannot know whether the user has already seen them.
 
 ## The hub's HTTP API
 

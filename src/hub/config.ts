@@ -35,6 +35,11 @@ export function logPath(): string {
   return path.join(hubHome(), 'hub.log');
 }
 
+/** File holding the saved session list, so a restart does not forget quiet chats. */
+export function sessionsPath(): string {
+  return path.join(hubHome(), 'sessions.json');
+}
+
 /**
  * Loads the config, creating it with a fresh random token on first run.
  * `AGENT_WIDGET_PORT` overrides the port without rewriting the file.

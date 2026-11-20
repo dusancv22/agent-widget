@@ -117,6 +117,19 @@ The foreground application did not change at any point. An earlier version measu
 
 **Result.** The widget started a new hub within its 15-second check. The page reconnected by itself and events kept arriving.
 
+## 9. The list survives a restart
+
+**Why.** After the hub was restarted for an update, only 2 of 12 chats used that day were listed. The list was held in memory, and start-up only re-listed chats active in the previous 20 minutes.
+
+**How.** With saving and restoring added, the hub was stopped twice in a row while the widget was running. The widget restarted it each time.
+
+**Result.**
+
+| Start | Log line | Agents listed |
+|---|---|---|
+| First (no saved list yet, looks back 12 hours) | restored 0, found 11 | 11 |
+| Second | restored 11, found 0 | The same 11, with the same statuses |
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |

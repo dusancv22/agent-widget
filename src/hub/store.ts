@@ -27,6 +27,22 @@ export class SessionStore extends EventEmitter<StoreEvents> {
     return this.sessions.get(id);
   }
 
+  /** Every session the store holds, including dismissed ones. Used for saving to disk. */
+  all(): AgentSession[] {
+    return [...this.sessions.values()];
+  }
+
+  /**
+   * Puts back a session that was saved before a restart. A session that already exists
+   * is left alone, because whatever is in the store now is newer than the saved copy.
+   */
+  restore(session: AgentSession): boolean {
+    if (this.sessions.has(session.id)) return false;
+    this.sessions.set(session.id, session);
+    if (!session.dismissed) this.emit('session', session);
+    return true;
+  }
+
   /** Sessions the user has not dismissed, most recently started last. */
   visible(): AgentSession[] {
     return [...this.sessions.values()].filter((s) => !s.dismissed).sort((a, b) => a.startedAt - b.startedAt);

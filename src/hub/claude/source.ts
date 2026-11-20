@@ -1,14 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { AgentSession } from '../../shared/types';
 import type { SessionStore } from '../store';
-import { newSession } from '../session';
+import { finishRunningSteps, newSession, setStatus } from '../session';
 import { reduceClaudeHook, sanitizeClaudePayload } from './reducer';
-import { claudeProjectsDir, findRecentTranscripts, hostFromEntrypoint, readTranscriptMeta } from './transcript';
+import { type TranscriptMeta, claudeProjectsDir, findRecentTranscripts, hostFromEntrypoint, readTranscriptMeta } from './transcript';
 
 /** Minimum time between two reads of the same transcript. */
 const META_REFRESH_MS = 4000;
 /** At start-up, sessions whose transcript changed within this window are shown straight away. */
-const DISCOVERY_WINDOW_MS = 20 * 60 * 1000;
+export const DISCOVERY_WINDOW_MS = 20 * 60 * 1000;
+/** The wider window used the first time, when there is no saved list to restore yet. */
+export const FIRST_RUN_DISCOVERY_WINDOW_MS = 12 * 60 * 60 * 1000;
 /** A transcript that stops mid-turn only counts as "working" if it changed this recently. */
 const DISCOVERY_WORKING_MS = 5 * 60 * 1000;
 
@@ -53,9 +56,9 @@ export class ClaudeSource {
    * empty until their next event. Whether each one is mid-turn or finished is read from the
    * end of its transcript. The next hook event replaces that guess with the real status.
    */
-  async discover(): Promise<number> {
+  async discover(windowMs: number = DISCOVERY_WINDOW_MS): Promise<number> {
     const now = this.now();
-    const recent = await findRecentTranscripts(this.transcriptRoot, DISCOVERY_WINDOW_MS, now);
+    const recent = await findRecentTranscripts(this.transcriptRoot, windowMs, now);
     let added = 0;
     for (const transcript of recent) {
       if (this.store.get(transcript.sessionId)) continue;
@@ -88,6 +91,32 @@ export class ClaudeSource {
       added += 1;
     }
     return added;
+  }
+
+  /**
+   * Puts back sessions saved before a restart. A session that was busy when it was saved may
+   * have finished while the hub was not running, so each one is checked against the end of
+   * its transcript first.
+   */
+  async restore(saved: AgentSession[]): Promise<number> {
+    let restored = 0;
+    for (const session of saved) {
+      if (session.provider !== 'claude-code') continue;
+      const file = session.transcriptPath && this.isTrustedTranscript(session.transcriptPath) ? session.transcriptPath : undefined;
+      let lastTurn: TranscriptMeta['lastTurn'];
+      let quietForMs: number | undefined;
+      if (file) {
+        lastTurn = (await readTranscriptMeta(file)).lastTurn;
+        try {
+          quietForMs = this.now() - (await fs.promises.stat(file)).mtimeMs;
+        } catch {
+          quietForMs = undefined;
+        }
+      }
+      const checked = reconcileRestored({ ...session, transcriptPath: file }, lastTurn, quietForMs, this.now());
+      if (this.store.restore(checked)) restored += 1;
+    }
+    return restored;
   }
 
   /** Forgets bookkeeping for sessions the store no longer holds. Called on the hub's sweep timer. */
@@ -145,6 +174,38 @@ export class ClaudeSource {
       return next;
     });
   }
+}
+
+/**
+ * Brings a saved session up to date with what its transcript says now. Pure.
+ *
+ * - A session that was not busy is returned as it was.
+ * - A session that was busy and whose transcript still ends in the middle of a turn stays
+ *   as it was: a blocked one keeps waiting, a working one stays working if the transcript
+ *   changed recently.
+ * - Otherwise its turn ended while the hub was away. If it ended with a finished reply,
+ *   the session is flagged as "finished, your turn", because the widget never showed it.
+ *
+ * @param lastTurn what the end of the transcript says, or undefined when unknown
+ * @param quietForMs time since the transcript last changed, or undefined when unknown
+ */
+export function reconcileRestored(saved: AgentSession, lastTurn: TranscriptMeta['lastTurn'], quietForMs: number | undefined, now: number): AgentSession {
+  const session = structuredClone(saved);
+  const wasBusy = saved.status === 'working' || saved.status === 'needs_permission' || saved.status === 'asking';
+  if (!wasBusy) return session;
+
+  const recentlyActive = quietForMs !== undefined && quietForMs < DISCOVERY_WORKING_MS;
+  if (lastTurn === 'working' && (saved.status !== 'working' || recentlyActive)) return session;
+
+  finishRunningSteps(session, now);
+  if (session.terminal) session.terminal.running = false;
+  session.permission = undefined;
+  session.question = undefined;
+  session.unread = lastTurn === 'finished';
+  // Date the change to when the transcript went quiet, so "finished 40 min ago" is right.
+  setStatus(session, 'idle', quietForMs !== undefined ? now - quietForMs : now);
+  session.activity = lastTurn === 'finished' ? 'Finished, waiting for you' : 'Open, no activity seen yet';
+  return session;
 }
 
 async function isDirectory(target: string): Promise<boolean> {
