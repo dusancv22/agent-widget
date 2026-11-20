@@ -1,0 +1,38 @@
+{
+  "name": "agent-widget",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Always-on-top desktop widget that tracks AI coding agent sessions (Claude Code, Codex)",
+  "main": "dist/desktop/main.js",
+  "scripts": {
+    "build": "npm run build:node && npm run build:ui",
+    "build:node": "tsc -p tsconfig.node.json",
+    "build:ui": "vite build",
+    "start": "npm run build && node scripts/start-widget.mjs",
+    "widget": "node scripts/start-widget.mjs",
+    "widget:attach": "node scripts/start-widget.mjs --attach",
+    "hub": "node dist/hub/main.js",
+    "hub:stop": "node dist/hub/cli.js stop",
+    "hub:status": "node dist/hub/cli.js status",
+    "hooks:install": "node dist/hub/cli.js install-hooks",
+    "hooks:uninstall": "node dist/hub/cli.js uninstall-hooks",
+    "hooks:status": "node dist/hub/cli.js hooks-status",
+    "demo": "node scripts/demo-events.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "dev:ui": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.ui.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^3.2.7"
+  }
+}

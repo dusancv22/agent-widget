@@ -1,0 +1,199 @@
+import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { type AgentSession, isYourTurn, needsAttention } from '../shared/types';
+import { usePanelResize, useWindowDrag } from './drag';
+import { useHub, useStoredFlag, useStoredNumber, useTick } from './hub';
+import { Icon } from './icons';
+import { SessionDetail } from './SessionDetail';
+import { SessionRow } from './SessionRow';
+import { Solid } from './Solid';
+import { playAttention, playDone } from './sounds';
+
+/** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
+const STAGE_PADDING = 12;
+
+function summary(sessions: AgentSession[]): string {
+  if (sessions.length === 0) return 'No agents';
+  return sessions.length === 1 ? '1 agent' : `${sessions.length} agents`;
+}
+
+/** The whole widget: a header, then either the list of agents or one agent's details. */
+export function App(): ReactElement {
+  // `?open=<session id>` starts on that agent's details and `?view=strip` starts collapsed.
+  // Used for screenshots today, and for links from notifications later.
+  const query = useRef(new URLSearchParams(window.location.search)).current;
+  const [soundOn, setSoundOn] = useStoredFlag('aw.sound', true);
+  const [storedCollapsed, setCollapsed] = useStoredFlag('aw.collapsed', false);
+  const [viewOverride, setViewOverride] = useState(query.get('view') ?? (query.has('open') ? 'list' : undefined));
+  const collapsed = viewOverride ? viewOverride === 'strip' : storedCollapsed;
+  const [selectedId, setSelectedId] = useState<string | undefined>(query.get('open') ?? undefined);
+  /** Height the user gave the panel by dragging its bottom edge. Null means "fit the content". */
+  const [panelHeight, setPanelHeight] = useStoredNumber('aw.height');
+  const soundRef = useRef(soundOn);
+  soundRef.current = soundOn;
+
+  const hub = useHub(({ from, to }) => {
+    if (!soundRef.current) return;
+    if (to === 'needs_permission' || to === 'asking') playAttention();
+    else if (to === 'idle' && from !== undefined && from !== 'ended') playDone();
+  });
+  const now = useTick(20_000);
+  const panel = useRef<HTMLElement>(null);
+  const drag = useWindowDrag();
+  const resize = usePanelResize(panel, setPanelHeight);
+  const inDesktop = Boolean(window.agentWidget);
+  const sized = inDesktop && !collapsed && panelHeight !== null;
+
+  // Keep the desktop window exactly as large as the panel.
+  useEffect(() => {
+    const element = panel.current;
+    const bridge = window.agentWidget;
+    if (!element || !bridge) return;
+    const fit = (): void => {
+      const box = element.getBoundingClientRect();
+      bridge.resize(Math.ceil(box.width) + STAGE_PADDING * 2, Math.ceil(box.height) + STAGE_PADDING * 2);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    fit();
+    return () => observer.disconnect();
+    // The collapsed strip and the full panel are different elements, so observe again on change.
+  }, [collapsed]);
+
+  const selected = hub.sessions.find((s) => s.id === selectedId);
+  // When the agent being viewed leaves the list, go back to the list for good, so its
+  // details do not pop open again if the same chat returns later.
+  useEffect(() => {
+    if (selectedId && !selected && hub.connected) setSelectedId(undefined);
+  }, [selectedId, selected, hub.connected]);
+
+  const waiting = hub.sessions.filter(needsAttention).length;
+  const finished = hub.sessions.filter(isYourTurn).length;
+  const collapse = (value: boolean): void => {
+    setViewOverride(undefined);
+    setCollapsed(value);
+  };
+  const select = (session: AgentSession): void => {
+    // Looking at an agent's details counts as having seen its result.
+    hub.markSeen(session.id);
+    setSelectedId(session.id);
+  };
+  const open = (session: AgentSession): void => {
+    hub.markSeen(session.id);
+    window.agentWidget?.openSession({ provider: session.provider, host: session.host, id: session.id, cwd: session.cwd });
+  };
+  const dismiss = (session: AgentSession): void => {
+    if (selectedId === session.id) setSelectedId(undefined);
+    hub.dismiss(session.id);
+  };
+
+  if (collapsed) {
+    const tone = waiting > 0 ? ' panel--waiting' : finished > 0 ? ' panel--finished' : '';
+    return (
+      <div className="stage">
+        <section ref={panel} className={`panel panel--pill${tone}`} aria-label="Agent Widget">
+          <div className="pill" {...drag} title="Drag to move">
+            {hub.sessions.length === 0 && <span className="pill__empty">No agents</span>}
+            {hub.sessions.map((session) => (
+              <button
+                key={session.id}
+                type="button"
+                className="pill__agent"
+                title={`${session.title}: ${session.activity}`}
+                aria-label={session.title}
+                onClick={() => {
+                  select(session);
+                  collapse(false);
+                }}
+              >
+                <Solid seed={session.id} status={session.status} yourTurn={isYourTurn(session)} size={24} />
+              </button>
+            ))}
+            <button type="button" className="tool" onClick={() => collapse(false)} title="Show the list" aria-label="Show the list">
+              <Icon name="expand" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="stage">
+      <section
+        ref={panel}
+        className={`panel${sized ? ' panel--sized' : ''}`}
+        style={sized ? { height: panelHeight } : undefined}
+        aria-label="Agent Widget"
+      >
+        <header className="bar" {...drag} title={inDesktop ? 'Drag to move' : undefined}>
+          <span className={`bar__dot${hub.connected ? '' : ' bar__dot--down'}`} title={hub.connected ? 'Connected' : 'Reconnecting'} />
+          <h1 className="bar__title">{summary(hub.sessions)}</h1>
+          {waiting > 0 && <span className="bar__chip bar__chip--waiting">{waiting === 1 ? '1 needs you' : `${waiting} need you`}</span>}
+          {finished > 0 && <span className="bar__chip bar__chip--finished">{finished} finished</span>}
+          <span className="bar__tools">
+            <button
+              type="button"
+              className="tool"
+              onClick={() => setSoundOn(!soundOn)}
+              title={soundOn ? 'Turn sounds off' : 'Turn sounds on'}
+              aria-label={soundOn ? 'Turn sounds off' : 'Turn sounds on'}
+              aria-pressed={soundOn}
+            >
+              <Icon name={soundOn ? 'soundOn' : 'soundOff'} />
+            </button>
+            <button type="button" className="tool" onClick={() => collapse(true)} title="Shrink to a strip" aria-label="Shrink to a strip">
+              <Icon name="collapse" />
+            </button>
+            {inDesktop && (
+              <button type="button" className="tool" onClick={() => window.agentWidget?.hide()} title="Hide (stays in the tray)" aria-label="Hide the widget">
+                <Icon name="close" />
+              </button>
+            )}
+          </span>
+        </header>
+
+        <div className="panel__body">
+          {!hub.connected && <p className="notice">Lost contact with the hub. Reconnecting.</p>}
+
+          {selected ? (
+            <SessionDetail
+              session={selected}
+              now={now}
+              onBack={() => setSelectedId(undefined)}
+              onOpen={() => open(selected)}
+              onDismiss={() => dismiss(selected)}
+            />
+          ) : hub.sessions.length === 0 ? (
+            hub.connected && (
+              <p className="empty">Nothing running. Start a chat in VS Code, the Claude app or Codex and it appears here.</p>
+            )
+          ) : (
+            <ul className="rows">
+              {hub.sessions.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  now={now}
+                  onSelect={() => select(session)}
+                  onOpen={() => open(session)}
+                  onDismiss={() => dismiss(session)}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {inDesktop && (
+          <div
+            className="grip"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize the widget"
+            title="Drag to change the height. Double-click to fit the content."
+            {...resize}
+          />
+        )}
+      </section>
+    </div>
+  );
+}

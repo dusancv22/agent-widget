@@ -1,0 +1,163 @@
+# Agent Widget
+
+A small always-on-top panel for Windows that shows what every AI coding agent on this computer is doing, so you do not have to keep switching between chats to find out.
+
+It sits in the top-right corner of the screen, on top of whatever you are working in. Each agent gets one row with a little character, its chat title, what it is doing right now and how far it is through its plan. When an agent needs you, its row moves to the top and plays a sound: marigold if it is blocked on a permission or a question, mint if it has finished and it is your turn.
+
+![The widget's list, an agent's details, and the collapsed strip, shown with demo data](docs/images/widget.png)
+
+The idea comes from a short demo video of a tool called "Agent Huddle" (see [docs/REFERENCE.md](docs/REFERENCE.md)). This is our own implementation with its own name, look and architecture.
+
+## What it tracks
+
+| Source | Tracked | How | Jump to the chat |
+|---|---|---|---|
+| Claude Code in VS Code | Yes, confirmed live | Hooks | Yes |
+| Claude Code in the Claude desktop app (Code tab) | Expected, not yet seen live | Same hooks | Not yet |
+| Claude Code in a terminal | Yes | Same hooks | No |
+| Codex (desktop app, CLI, IDE extension) | Built from real session files, not yet seen live | Reads Codex session files | Not yet |
+
+"Not yet seen live" means the code exists and is tested against recorded data, but no session of that kind was running while this version was built. Ordinary chats in the Claude app and Cowork sessions are not coding-agent sessions on this machine and are not tracked.
+
+## Current status
+
+Version 0.1.0 covers **monitoring**:
+
+- one row per agent: title, current activity, plan progress, project and host
+- a detail view: the agent's plan, its latest steps, its last shell command and output
+- agents waiting for permission or asking a question are pinned to the top, with the command or question shown
+- agents that have finished are pinned below those until you look at them
+- a working agent is visibly animated, so a glance tells working from waiting
+- a button that brings the right VS Code chat tab to the front
+- move the widget, set its height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
+
+Not built yet: answering a permission prompt or a question from the widget, starting agents, and the phone web app. See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
+
+## Requirements
+
+- Windows 10 or 11
+- Node.js 20.19 or newer (developed on 23.8)
+- A recent Claude Code. The VS Code extension bundles its own copy, and this version was developed against 2.1.329.
+
+## Set-up
+
+```powershell
+npm install          # once
+npm run build        # compiles the hub, the desktop shell and the UI into dist/
+npm run hooks:install
+npm run widget
+```
+
+`npm run hooks:install` adds eleven entries to `%USERPROFILE%\.claude\settings.json` so Claude Code reports its events to the widget. It copies the previous file next to it first, leaves every other setting and hook alone, and can be undone with `npm run hooks:uninstall`. Open chats pick the change up without a restart. Details are in [docs/HOOKS.md](docs/HOOKS.md).
+
+`npm run widget` starts the widget in the background and returns. The widget starts the hub if it is not running. `npm start` builds first and then does the same.
+
+To have it start when you sign in to Windows, right-click the tray icon and tick **Start with Windows**.
+
+## Using it
+
+- **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
+- **See details:** click a row. The back arrow returns to the list.
+- **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.
+- **Remove an agent:** the cross on a row. It comes back by itself if the agent starts working again.
+- **Shrink:** the chevron in the header turns the panel into a strip of characters. Click a character to open it.
+- **Move:** drag the header (or the strip). The position is remembered.
+- **Change the height:** drag the grip at the bottom edge. The list scrolls inside. Double-click the grip to go back to automatic height.
+- **Hide:** the cross in the header hides the widget. Click the tray icon to show it again.
+- **Quit:** right-click the tray icon. "Quit widget (keep tracking in the background)" leaves the hub running. "Quit widget and stop tracking" stops both.
+
+The widget never takes keyboard focus, so clicking it does not interrupt what you are typing.
+
+### Reading a row at a glance
+
+| Left edge of the row | Character | Status line | Meaning |
+|---|---|---|---|
+| Blue dashes flowing downwards | A dot circling its base | A spinner and the current step | Working |
+| Solid marigold | Hopping, with a marigold "!" badge | "Needs your permission" or "Has a question for you" | Blocked in the middle of its work until you answer |
+| Solid mint | Eyes open, with a mint tick badge | "Finished 3 min ago, your turn" | Finished, and you have not looked at it yet |
+| None | Eyes closed | "Finished, waiting for you" | Finished, and you have seen it |
+| None, row faded | Eyes closed, colour drained | "Closed" | The chat was closed (the row disappears after two minutes) |
+
+Order in the list: blocked agents first (longest wait at the top), then newly finished agents (latest at the top), then everything else in the order it was started. Rows only move when an agent starts or stops needing you.
+
+Each agent keeps the same shape and colour for as long as its chat exists.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run widget` | Start the widget in the background |
+| `npm run widget:attach` | Start the widget and keep its output in the terminal |
+| `npm run hub` | Run only the hub in the terminal |
+| `npm run hub:status` | Show whether the hub is running and how many events it has received |
+| `npm run hub:stop` | Stop the hub |
+| `npm run hooks:install` | Add the widget's hooks to Claude Code |
+| `npm run hooks:uninstall` | Remove them |
+| `npm run hooks:status` | Show which hooks are installed |
+| `npm run demo` | Add four made-up agents to try the UI (`npm run demo -- clear` removes them) |
+| `npm test` | Run the tests |
+| `npm run typecheck` | Type-check everything without building |
+| `npm run build` | Build everything into `dist/` |
+
+## How it works
+
+```
+Claude Code chats ──hooks──▶ ┌─────┐ ◀──▶ desktop widget (always on top)
+                             │ HUB │
+Codex session files ──read──▶ └─────┘ ◀──▶ phone web app (planned)
+```
+
+The **hub** is a small background program that holds all the state. The widget window is only a screen that shows it. That split is deliberate: the hub keeps tracking while the widget is closed, and the phone web app will be a second screen on the same hub. The full description is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Where things are kept
+
+| Path | Contents |
+|---|---|
+| `%USERPROFILE%\.agent-widget\config.json` | The hub's port and its secret token |
+| `%USERPROFILE%\.agent-widget\hub.log` | The hub's log |
+| `%USERPROFILE%\.agent-widget\window.json` | The widget's remembered position |
+| `%USERPROFILE%\.claude\settings.json` | Claude Code's settings, where the hooks are installed |
+
+Nothing is sent off this computer. The hub listens on the local loopback address only.
+
+## Troubleshooting
+
+**A row says "Needs your permission" after you already allowed it.** Claude Code sends no signal at the moment a prompt is answered. The row updates when the command finishes, which can take a while for a long command.
+
+**The widget shows no agents.** Run `npm run hub:status`. If `hooksReceived` stays at 0 while you use a chat, run `npm run hooks:status` and reinstall the hooks if any are missing.
+
+**The widget is not on screen.** Right-click the tray icon and choose "Move back to the top-right corner".
+
+**Nothing happens when starting it from a terminal inside VS Code.** Use `npm run widget`, not `electron .` directly. VS Code terminals set a variable that makes Electron run without a window, and the launcher removes it.
+
+**"Lost contact with the hub" in the widget.** The widget restarts the hub by itself within about 15 seconds. If it does not come back, look at `hub.log`.
+
+**You stopped the hub for a long time.** While the hub is stopped and the hooks are installed, Claude Code notes a harmless "connection refused" hook error for each event. Each failed call was measured at about 5 milliseconds and never blocks the agent, but if you plan to keep the widget off, run `npm run hooks:uninstall`.
+
+## Removing it
+
+1. Right-click the tray icon and choose "Quit widget and stop tracking".
+2. Run `npm run hooks:uninstall`.
+3. Delete `%USERPROFILE%\.agent-widget`.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `src/hub/` | The hub: HTTP server, session store, Claude Code and Codex adapters, hook installer, CLI |
+| `src/ui/` | The web UI (React) |
+| `src/desktop/` | The Electron shell: window, tray, opening VS Code |
+| `src/shared/` | Types shared by the hub and the UI |
+| `tests/` | Tests for the hub |
+| `scripts/` | Launcher, icon generator, demo data, screenshot aid, proof test |
+| `docs/` | Architecture, hooks, design, proof-test results, reference notes |
+
+## Documentation
+
+- [PLANNING.md](PLANNING.md): goals, decisions and roadmap
+- [TASKS.md](TASKS.md): what is done and what is next
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts fit together, the API and the security model
+- [docs/HOOKS.md](docs/HOOKS.md): what is installed into Claude Code and what each event means
+- [docs/PROOF-TEST.md](docs/PROOF-TEST.md): what was verified on this machine, and how to repeat it
+- [docs/DESIGN.md](docs/DESIGN.md): the visual design and its rules
+- [docs/REFERENCE.md](docs/REFERENCE.md): notes on the video that inspired the project

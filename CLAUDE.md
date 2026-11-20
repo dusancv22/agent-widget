@@ -1,0 +1,58 @@
+# Agent Widget: notes for AI agents working in this repository
+
+An always-on-top Windows widget that shows what AI coding agents (Claude Code, Codex) are doing. Read [README.md](README.md) for what it does and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing structure.
+
+## Layout
+
+- `src/hub/`: background Node process that owns all state (HTTP server, session store, provider adapters, hook installer, CLI)
+- `src/ui/`: React web UI, served by the hub from `dist/ui`
+- `src/desktop/`: Electron shell (window, tray, opening VS Code)
+- `src/shared/types.ts`: types used by both the hub and the UI. No Node or browser imports here.
+- `tests/`: Vitest tests for the hub
+
+## Commands
+
+```powershell
+npm run build       # tsc for hub and desktop, vite for the UI
+npm test            # all tests
+npm run typecheck   # both TypeScript projects, no output
+npm run widget      # start the widget (it starts the hub)
+npm run hub:status  # is the hub running, how many events has it received
+npm run hub:stop    # stop the hub (a running widget restarts it within 15 s)
+npm run demo        # add four made-up agents; `npm run demo -- clear` removes them
+```
+
+After changing hub code: `npm run build:node`, then `npm run hub:stop`. The running widget starts the new build. After changing UI code: `npm run build:ui`. The widget page needs a reload, which means restarting the widget from its tray menu.
+
+To look at the UI without a person at the screen: quit the widget, then `node scripts/screenshot.mjs out.png [query]`, where the query is `open=<session id>` or `view=strip`. Only one widget runs at a time.
+
+## Rules that must not be broken
+
+1. **The hub must never slow down or block an agent session.** The hook endpoint answers every call with an empty `200` straight away. Do not add awaits before the response, and do not return a non-empty body unless the task is the interactive phase described in `PLANNING.md`.
+2. **The hook installer edits the user's global Claude Code settings.** It must only add and remove its own entries, always back up first, refuse invalid JSON, and write atomically. Any change to `src/hub/claude/hooks-installer.ts` needs its tests updated and passing. Preview against a copy with `AGENT_WIDGET_CLAUDE_SETTINGS`.
+3. **Screens get data only from the hub's API.** Do not read transcripts or session files from the Electron shell or the UI.
+4. **Everything from outside is untrusted input**: hook payloads, Codex session lines, IPC messages from the page. Keep the defensive parsing.
+5. **Never expose the hub beyond the loopback address** as a shortcut for phone access. That phase has its own security design.
+6. **Each status colour has one meaning in the UI**: marigold is "blocked on you", mint is "finished, your turn", blue is "working". Only agents in the first two states change position. See `docs/DESIGN.md`.
+7. **A permission prompt belongs to one tool call.** Do not clear `permission` or `question` on unrelated events. The rules and their reasons are in `docs/ARCHITECTURE.md` under "The session model", and `tests/status-rules.test.ts` holds them in place.
+
+## Things that will trip you up
+
+- Shells started from VS Code or from a Claude Code session carry `ELECTRON_RUN_AS_NODE=1`. Running `electron .` there shows no window. Use `npm run widget`, which removes the variable.
+- The same shells carry `CLAUDE_CODE_*` variables. A `claude` process started from them reports itself as a VS Code session. `scripts/proof/permission-proof.mjs` strips them.
+- The `claude` on the PATH may be older than the binary inside the VS Code extension. Check versions before concluding that a hook feature does not work.
+- VS Code's command-line script lives in a version-named folder that changes on every update. `src/desktop/vscode.ts` searches for it, so do not hard-code the path.
+- The widget window is not focusable. Text input will need that changed while typing (planned for the interactive phase).
+- Because it is not focusable, `-webkit-app-region: drag` does nothing in it. Moving and resizing are done in `src/ui/drag.ts` with help from the shell. Do not put the CSS drag region back.
+- When moving the window from pointer events, use the cursor position from the shell (`screen.getCursorScreenPoint()`), not coordinates from the page. The page's coordinates lag while its own window moves.
+- Do not type the byte-order-mark character, or its escape sequence, into source or commands. It gets converted into the invisible character. Use `String.fromCharCode(0xfeff)` or compare char codes, as the hook installer does.
+- To test the widget without a person: `scripts/screenshot.mjs` for looks, and real mouse input through the Windows API for behaviour (find the window titled "Agent Widget", then `SetCursorPos` and `mouse_event`). Both were used for the checks in `docs/PROOF-TEST.md`.
+- Codex's session-file format is not a published contract. Keep the reducer tolerant of missing fields.
+
+## Conventions
+
+- TypeScript strict mode. The Node side compiles to CommonJS, the UI is an ES module bundle.
+- Pure functions for anything that decides meaning (the reducers, the describer, the installer's merge functions), with the clock passed in.
+- Docstrings on exported functions and types, and comments where the reason is not obvious.
+- Keep [TASKS.md](TASKS.md) and [PLANNING.md](PLANNING.md) current when a phase moves.
+- Media files (`*.mp4` and similar) are never committed. The reference video stays local.

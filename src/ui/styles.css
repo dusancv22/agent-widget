@@ -1,0 +1,926 @@
+/*
+ * Agent Widget styles.
+ *
+ * Theme: a drafting table. A blueprint-blue panel, chalk-white linework, and one warm
+ * signal colour (marigold) that is used only when an agent needs the user. The typeface is
+ * Bahnschrift, the DIN-style face of technical drawings, which ships with Windows.
+ */
+
+:root {
+  --panel: #132640;
+  --panel-raised: #1a3251;
+  --panel-sunk: #0d1c31;
+  --line: rgba(233, 239, 246, 0.13);
+  --line-strong: rgba(233, 239, 246, 0.3);
+  --ink: #e9eff6;
+  --ink-soft: #a9bcd0;
+  --ink-faint: #8198b2;
+  --signal: #ffb627;
+  --signal-ink: #2a1b00;
+  --working: #7cc4ff;
+  --ok: #86e3b5;
+  --fail: #ff8f7e;
+
+  --font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Cascadia Mono', Consolas, 'Roboto Mono', monospace;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+/* In the desktop window nothing may scroll or overflow: the window is sized to the panel. */
+.in-desktop,
+.in-desktop body {
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--working);
+  outline-offset: 1px;
+}
+
+/* ---------- Stage and panel ---------- */
+
+.stage {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 12px;
+}
+
+.panel {
+  width: 344px;
+  /* Never shrink to the window: the window is resized to fit the panel, not the reverse. */
+  flex: none;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 6px 12px rgba(4, 12, 24, 0.45);
+  overflow: hidden;
+}
+
+/* In a normal browser the page is a centred column instead of a floating panel. */
+html:not(.in-desktop) body {
+  background: var(--panel-sunk);
+  min-height: 100vh;
+}
+
+html:not(.in-desktop) .stage {
+  justify-content: center;
+}
+
+html:not(.in-desktop) .panel {
+  width: min(100%, 460px);
+}
+
+/* ---------- Header ---------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bar__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+
+.bar__dot--down {
+  background: var(--fail);
+}
+
+.bar__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.bar__chip {
+  padding: 1px 7px 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bar__chip--waiting {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.bar__chip--finished {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.bar__tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--ink-soft);
+  flex: none;
+}
+
+.tool:hover {
+  background: var(--panel-raised);
+  color: var(--ink);
+}
+
+.notice,
+.empty {
+  padding: 12px 14px 14px;
+  color: var(--ink-soft);
+}
+
+.notice {
+  color: var(--fail);
+  padding-bottom: 4px;
+}
+
+/* ---------- List of agents ---------- */
+
+.rows {
+  max-height: 468px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.row {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+/* A blocked agent gets a marigold edge and a lifted background, nothing else changes. */
+.row--needs_permission,
+.row--asking {
+  background: var(--panel-raised);
+}
+
+.row--ended {
+  opacity: 0.55;
+}
+
+.row__line {
+  display: flex;
+  align-items: flex-start;
+}
+
+.row__main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 4px 9px 12px;
+  text-align: left;
+}
+
+.row__main:hover .row__title {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.row__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  font-stretch: 92%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row__activity {
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row--needs_permission .row__activity,
+.row--asking .row__activity {
+  color: var(--signal);
+}
+
+.row__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--ink-faint);
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+.row__where {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 6px 0 0;
+}
+
+/* ---------- Scale-bar progress ---------- */
+
+.ruler {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.ruler__bar {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.ruler__seg {
+  width: 11px;
+  height: 6px;
+  border: 1px solid var(--ink-faint);
+}
+
+.ruler__bar:has(.ruler__seg:nth-child(9)) .ruler__seg {
+  width: 6px;
+}
+
+.ruler__bar:has(.ruler__seg:nth-child(17)) .ruler__seg {
+  width: 3px;
+  border-width: 1px 0;
+}
+
+.ruler__seg--completed {
+  background: var(--ink-soft);
+  border-color: var(--ink-soft);
+}
+
+.ruler__seg--in_progress {
+  background: var(--working);
+  border-color: var(--working);
+}
+
+.ruler__count {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- What a blocked agent is waiting for ---------- */
+
+.ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 0 12px 11px 58px;
+}
+
+.detail .ask {
+  padding: 0 14px 12px;
+}
+
+.ask__command {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--panel-sunk);
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  max-height: 5.4em;
+  overflow: hidden;
+  user-select: text;
+}
+
+.ask__question {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ask__topic {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--signal);
+  border-radius: 3px;
+  color: var(--signal);
+  font-size: 11px;
+  font-weight: 400;
+  vertical-align: 1px;
+}
+
+.ask__options {
+  width: 100%;
+  border-left: 1px solid var(--line-strong);
+  padding-left: 9px;
+  color: var(--ink-soft);
+}
+
+.ask__options li {
+  padding: 1px 0;
+}
+
+.ask__more {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.btn {
+  padding: 4px 11px 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.btn:hover {
+  background: var(--panel-raised);
+  border-color: var(--ink-soft);
+}
+
+.btn--signal {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--signal-ink);
+}
+
+.btn--signal:hover {
+  background: #ffc552;
+  border-color: #ffc552;
+}
+
+.btn--quiet {
+  border-color: transparent;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+/* ---------- One agent in detail ---------- */
+
+.detail__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 4px 8px;
+}
+
+.detail__titles {
+  min-width: 0;
+}
+
+.detail__title {
+  font-size: 15px;
+  font-weight: 600;
+  font-stretch: 92%;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.detail__where {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.detail__status {
+  padding: 2px 14px 10px;
+  color: var(--ink-soft);
+}
+
+.detail--needs_permission .detail__status,
+.detail--asking .detail__status {
+  color: var(--signal);
+}
+
+.detail__sub {
+  color: var(--ink-faint);
+}
+
+.detail__body {
+  max-height: 392px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  border-top: 1px solid var(--line);
+}
+
+.detail__body section {
+  padding: 9px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.detail__body section:last-child {
+  border-bottom: 0;
+}
+
+.detail__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+
+.detail__reply {
+  color: var(--ink-soft);
+  user-select: text;
+}
+
+.detail__empty {
+  padding: 12px 14px;
+  color: var(--ink-soft);
+}
+
+.detail__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 9px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.detail__hint {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--ink-soft);
+}
+
+.list__item .state,
+.list__item .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.list__item .icon {
+  color: var(--ink-faint);
+}
+
+.list__item--running,
+.list__item--in_progress {
+  color: var(--ink);
+}
+
+.list__item--failed .list__text {
+  color: var(--fail);
+}
+
+.list__item--completed .list__text {
+  color: var(--ink-faint);
+}
+
+.list__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  width: 13px;
+  height: 13px;
+}
+
+.state--done {
+  color: var(--ok);
+}
+
+.state--failed {
+  color: var(--fail);
+}
+
+.state--running {
+  color: var(--working);
+  animation: spin 0.9s linear infinite;
+}
+
+.state--pending {
+  display: inline-block;
+  border: 1.5px solid var(--ink-faint);
+  border-radius: 50%;
+  transform: scale(0.62);
+}
+
+.term {
+  padding: 7px 9px;
+  background: var(--panel-sunk);
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  user-select: text;
+}
+
+.term__command {
+  color: var(--ok);
+  overflow-wrap: anywhere;
+  max-height: 4.4em;
+  overflow: hidden;
+}
+
+.term__command::before {
+  content: '$ ';
+  color: var(--ink-faint);
+}
+
+.term--failed .term__command {
+  color: var(--fail);
+}
+
+.term__output {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 8.8em;
+  overflow: hidden;
+}
+
+/* ---------- Collapsed strip ---------- */
+
+.panel--pill {
+  width: max-content;
+  max-width: 344px;
+  border-radius: 10px;
+}
+
+.panel--waiting {
+  border-color: var(--signal);
+}
+
+.pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 4px 2px 8px;
+}
+
+.pill__agent {
+  display: grid;
+  border-radius: 6px;
+  padding: 2px 3px 0;
+}
+
+.pill__agent:hover {
+  background: var(--panel-raised);
+}
+
+.pill__empty {
+  padding: 2px 6px 4px 2px;
+  color: var(--ink-soft);
+}
+
+/* ---------- Characters ---------- */
+
+.solid {
+  flex: none;
+  overflow: visible;
+}
+
+.solid__shadow {
+  fill: rgba(4, 12, 24, 0.5);
+}
+
+.solid__figure,
+.solid__flag {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.solid--ended {
+  filter: saturate(0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .solid--working .solid__figure {
+    animation: bob 1.8s ease-in-out infinite;
+  }
+
+  .solid--working .solid__eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 4.2s infinite;
+  }
+
+  .solid--needs_permission .solid__figure,
+  .solid--asking .solid__figure {
+    animation: hop 2.4s ease-in-out infinite;
+  }
+
+  .solid--needs_permission .solid__flag,
+  .solid--asking .solid__flag {
+    animation: flag 2.4s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state--running {
+    animation: none;
+  }
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.6px);
+  }
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes hop {
+  0%,
+  70%,
+  100% {
+    transform: translateY(0);
+  }
+  78% {
+    transform: translateY(-4px);
+  }
+  86% {
+    transform: translateY(0);
+  }
+  92% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes flag {
+  0%,
+  70%,
+  100% {
+    transform: scale(1);
+  }
+  80% {
+    transform: scale(1.22);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Moving and resizing by hand ---------- */
+
+.in-desktop .bar,
+.in-desktop .pill {
+  cursor: grab;
+}
+
+.in-desktop .bar:active,
+.in-desktop .pill:active {
+  cursor: grabbing;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The user dragged the bottom edge: the panel keeps that height and its content scrolls. */
+.panel--sized .panel__body {
+  flex: 1;
+}
+
+.panel--sized .rows,
+.panel--sized .detail__body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.panel--sized .detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 11px;
+  border-top: 1px solid var(--line);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.grip::before {
+  content: '';
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.grip:hover::before {
+  background: var(--ink-soft);
+}
+
+/* ---------- Status rail: the left edge of a row tells its state at a glance ---------- */
+
+.row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+
+.row--needs_permission::before,
+.row--asking::before {
+  background: var(--signal);
+}
+
+/* Finished and not looked at yet: mint, pinned under the blocked agents. */
+.row--yourturn {
+  background: color-mix(in srgb, var(--ok) 8%, var(--panel));
+}
+
+.row--yourturn::before {
+  background: var(--ok);
+}
+
+/* Working: dashes that keep flowing down the edge. */
+.row--working::before {
+  background-image: repeating-linear-gradient(to bottom, var(--working) 0 7px, transparent 7px 14px);
+  background-size: 3px 14px;
+}
+
+.status {
+  min-width: 0;
+}
+
+.status--working {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+}
+
+.status--working .state {
+  flex: none;
+}
+
+.status__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status--blocked {
+  color: var(--signal);
+}
+
+.status--yourturn {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.detail__state {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.panel--finished {
+  border-color: var(--ok);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row--working::before {
+    animation: flow 0.7s linear infinite;
+  }
+
+  /* The tick badge pops once when an agent finishes. */
+  .solid__flag--done {
+    animation: pop 0.45s ease-out 1;
+  }
+}
+
+@keyframes flow {
+  to {
+    background-position-y: 14px;
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.2);
+  }
+  70% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

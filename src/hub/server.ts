@@ -1,0 +1,383 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import type { AgentSession, HubEvent, HubState } from '../shared/types';
+import type { ClaudeSource } from './claude/source';
+import { CLAUDE_HOOK_PATH, HOOK_EVENTS } from './claude/hooks-installer';
+import { TOKEN_COOKIE, TOKEN_HEADER, type HubConfig, hubProof } from './config';
+import type { SessionStore } from './store';
+
+/** Largest hook body the hub will parse. Tool results can carry whole files. */
+const MAX_HOOK_BODY = 16 * 1024 * 1024;
+/** Changes to one session are sent to screens at most this often. */
+const COALESCE_MS = 100;
+/** Comment line sent on idle event streams so proxies and browsers keep them open. */
+const HEARTBEAT_MS = 25_000;
+/** A screen that has this much unsent data queued has stopped reading and is disconnected. */
+const MAX_STREAM_BACKLOG = 1024 * 1024;
+
+const KNOWN_EVENTS = new Set<string>(HOOK_EVENTS);
+
+/** Sent with the UI page: it may only load its own files and talk to this hub. */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+};
+
+export interface HubServerOptions {
+  config: HubConfig;
+  store: SessionStore;
+  claude: ClaudeSource;
+  version: string;
+  /** Folder with the built web UI. */
+  uiDir: string;
+  log: (message: string) => void;
+  /** Called when a screen or the CLI asks the hub to stop. */
+  onShutdown: () => void;
+}
+
+/** Counters that show whether events are arriving. Read by `hub:status` and the proof test. */
+export interface HubStats {
+  startedAt: number;
+  hooksReceived: number;
+  hooksRejected: number;
+  lastHookAt?: number;
+  byEvent: Record<string, number>;
+  screens: number;
+}
+
+/**
+ * The hub's HTTP server. It binds to the loopback address only and has three jobs:
+ * - receive hook events from Claude Code (`POST /hooks/claude`)
+ * - give screens the state and a live event stream (`/api/*`)
+ * - serve the web UI files
+ *
+ * Every route except the health check and the static UI files requires the shared token.
+ */
+export class HubServer {
+  readonly stats: HubStats;
+  private readonly server: http.Server;
+  private readonly streams = new Set<http.ServerResponse>();
+  private readonly pending = new Map<string, NodeJS.Timeout>();
+  private heartbeat?: NodeJS.Timeout;
+
+  constructor(private readonly options: HubServerOptions) {
+    this.stats = { startedAt: Date.now(), hooksReceived: 0, hooksRejected: 0, byEvent: {}, screens: 0 };
+    this.server = http.createServer((req, res) => {
+      this.route(req, res).catch((error: unknown) => {
+        options.log(`request failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (!res.headersSent) send(res, 500, { error: 'internal error' });
+        else res.end();
+      });
+    });
+    // Without a listener, a server error after start-up would end the process.
+    this.server.on('error', (error) => options.log(`server error: ${error.message}`));
+    options.store.on('session', (session) => this.queueSession(session));
+    options.store.on('removed', (id) => this.broadcast({ type: 'removed', id }));
+  }
+
+  /** Starts listening on 127.0.0.1. Rejects when the port is taken. */
+  listen(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.server.once('error', reject);
+      this.server.listen(this.options.config.port, '127.0.0.1', () => {
+        this.server.off('error', reject);
+        this.heartbeat = setInterval(() => {
+          for (const stream of this.streams) this.writeTo(stream, ': keep-alive\n\n');
+        }, HEARTBEAT_MS);
+        this.heartbeat.unref();
+        resolve();
+      });
+    });
+  }
+
+  /** Port the server is listening on (useful when the configured port is 0 in tests). */
+  port(): number {
+    const address = this.server.address();
+    return typeof address === 'object' && address ? address.port : this.options.config.port;
+  }
+
+  close(): Promise<void> {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    for (const timer of this.pending.values()) clearTimeout(timer);
+    this.pending.clear();
+    for (const stream of this.streams) stream.end();
+    this.streams.clear();
+    return new Promise((resolve) => {
+      this.server.close(() => resolve());
+      this.server.closeAllConnections();
+    });
+  }
+
+  private async route(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    } catch {
+      return send(res, 400, { error: 'bad request' });
+    }
+    const method = req.method ?? 'GET';
+    const pathname = url.pathname;
+
+    // Requests must be addressed to the loopback host. This blocks DNS-rebinding, where a
+    // web page makes the browser talk to this server under another host name.
+    if (!this.isLocalHostHeader(req.headers.host)) {
+      send(res, 403, { error: 'forbidden host' });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/health') {
+      // A caller that sends a random `nonce` gets back a proof that this process holds the
+      // token, so it can tell the real hub from another program on the same port.
+      const nonce = url.searchParams.get('nonce');
+      const proof = nonce && /^[0-9a-f]{16,64}$/.test(nonce) ? hubProof(this.options.config.token, nonce) : undefined;
+      send(res, 200, { ok: true, name: 'agent-widget-hub', version: this.options.version, pid: process.pid, proof });
+      return;
+    }
+
+    if (pathname === CLAUDE_HOOK_PATH) {
+      if (method !== 'POST') return send(res, 405, { error: 'POST only' });
+      // Hook calls come from Claude Code, never from a browser: only the header counts here.
+      if (!sameSecret(headerToken(req), this.options.config.token)) {
+        this.stats.hooksRejected += 1;
+        return send(res, 401, { error: 'bad token' });
+      }
+      await this.handleClaudeHook(req, res);
+      return;
+    }
+
+    if (pathname.startsWith('/api/')) {
+      if (!this.authorised(req)) return send(res, 401, { error: 'bad token' });
+      // State-changing calls from a browser must come from our own page.
+      if (method !== 'GET' && !this.sameOrigin(req)) return send(res, 403, { error: 'cross-origin request refused' });
+      await this.handleApi(method, pathname, req, res);
+      return;
+    }
+
+    if (method === 'GET') {
+      this.serveStatic(pathname, res);
+      return;
+    }
+    send(res, 404, { error: 'not found' });
+  }
+
+  private async handleClaudeHook(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const body = await readBody(req, MAX_HOOK_BODY);
+    // Always answer 200 with an empty body: to Claude Code that means "no opinion, carry on".
+    // The widget observes in this version. It never blocks or changes what the agent does.
+    res.writeHead(200, { 'content-length': '0' });
+    res.end();
+    if (body === undefined) return;
+
+    let raw: unknown;
+    try {
+      raw = JSON.parse(body);
+    } catch {
+      return;
+    }
+    const name = raw && typeof raw === 'object' ? (raw as { hook_event_name?: unknown }).hook_event_name : undefined;
+    const event = typeof name === 'string' && KNOWN_EVENTS.has(name) ? name : 'other';
+    this.stats.hooksReceived += 1;
+    this.stats.lastHookAt = Date.now();
+    this.stats.byEvent[event] = (this.stats.byEvent[event] ?? 0) + 1;
+    try {
+      this.options.claude.handleHook(raw);
+    } catch (error) {
+      // One odd event must never take the hub down or affect the next one.
+      this.options.log(`hook event dropped: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async handleApi(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    if (method === 'GET' && pathname === '/api/state') {
+      return send(res, 200, this.state());
+    }
+    if (method === 'GET' && pathname === '/api/stats') {
+      return send(res, 200, { ...this.stats, screens: this.streams.size, sessions: this.options.store.visible().length });
+    }
+    if (method === 'GET' && pathname === '/api/events') {
+      return this.openStream(res);
+    }
+    const action = /^\/api\/sessions\/([^/]+)\/(dismiss|seen)$/.exec(pathname);
+    if (method === 'POST' && action) {
+      let id: string;
+      try {
+        id = decodeURIComponent(action[1] ?? '');
+      } catch {
+        return send(res, 400, { error: 'bad session id' });
+      }
+      const ok = action[2] === 'dismiss' ? this.options.store.dismiss(id) : this.options.store.markSeen(id);
+      return send(res, ok ? 200 : 404, { ok });
+    }
+    if (method === 'POST' && pathname === '/api/shutdown') {
+      send(res, 200, { ok: true });
+      setImmediate(() => this.options.onShutdown());
+      return;
+    }
+    send(res, 404, { error: 'not found' });
+  }
+
+  private state(): HubState {
+    return { hubVersion: this.options.version, sessions: this.options.store.visible() };
+  }
+
+  /** Opens a Server-Sent Events stream: one snapshot, then every change as it happens. */
+  private openStream(res: http.ServerResponse): void {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    this.streams.add(res);
+    res.on('close', () => this.streams.delete(res));
+    this.writeTo(res, eventText({ type: 'snapshot', state: this.state() }));
+  }
+
+  /** Sends a session update after a short delay, so a burst of changes becomes one message. */
+  private queueSession(session: AgentSession): void {
+    if (this.pending.has(session.id)) return;
+    const timer = setTimeout(() => {
+      this.pending.delete(session.id);
+      const latest = this.options.store.get(session.id);
+      if (latest && !latest.dismissed) this.broadcast({ type: 'session', session: latest });
+    }, COALESCE_MS);
+    this.pending.set(session.id, timer);
+  }
+
+  private broadcast(event: HubEvent): void {
+    const text = eventText(event);
+    for (const stream of this.streams) this.writeTo(stream, text);
+  }
+
+  /** Writes to one screen, and disconnects it if it has stopped reading. */
+  private writeTo(stream: http.ServerResponse, text: string): void {
+    if (stream.writableLength > MAX_STREAM_BACKLOG) {
+      this.streams.delete(stream);
+      stream.destroy();
+      return;
+    }
+    stream.write(text);
+  }
+
+  private serveStatic(pathname: string, res: http.ServerResponse): void {
+    const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const root = path.resolve(this.options.uiDir);
+    const file = path.resolve(root, relative);
+    // Refuse anything that resolves outside the UI folder.
+    if (file !== root && !file.startsWith(root + path.sep)) return send(res, 403, { error: 'forbidden' });
+    fs.readFile(file, (error, data) => {
+      if (error) {
+        send(res, 404, { error: 'not found' });
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
+        'cache-control': 'no-cache',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': CONTENT_SECURITY_POLICY,
+        'referrer-policy': 'no-referrer',
+      });
+      res.end(data);
+    });
+  }
+
+  private isLocalHostHeader(host: string | undefined): boolean {
+    if (!host) return false;
+    const name = host.replace(/:\d+$/, '');
+    return name === '127.0.0.1' || name === 'localhost';
+  }
+
+  /** Checks the shared token from the header (CLI) or the cookie (screens). */
+  private authorised(req: http.IncomingMessage): boolean {
+    const token = this.options.config.token;
+    return sameSecret(headerToken(req), token) || sameSecret(parseCookies(req.headers.cookie)[TOKEN_COOKIE], token);
+  }
+
+  /** True when the request has no Origin (not a browser) or the Origin is this hub. */
+  private sameOrigin(req: http.IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    return origin === `http://127.0.0.1:${this.port()}` || origin === `http://localhost:${this.port()}`;
+  }
+}
+
+function headerToken(req: http.IncomingMessage): string | undefined {
+  const header = req.headers[TOKEN_HEADER];
+  return Array.isArray(header) ? header[0] : header;
+}
+
+function sameSecret(candidate: string | undefined, secret: string): boolean {
+  if (typeof candidate !== 'string') return false;
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(secret);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const cookies: Record<string, string> = {};
+  for (const part of (header ?? '').split(';')) {
+    const index = part.indexOf('=');
+    if (index <= 0) continue;
+    const value = part.slice(index + 1).trim();
+    try {
+      cookies[part.slice(0, index).trim()] = decodeURIComponent(value);
+    } catch {
+      // A cookie with a broken escape sequence is ignored, like a missing one.
+    }
+  }
+  return cookies;
+}
+
+function send(res: http.ServerResponse, status: number, body: unknown): void {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(text),
+    // Session data can contain commands and their output: never cache it.
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(text);
+}
+
+function eventText(event: HubEvent): string {
+  return `data: ${JSON.stringify(event)}\n\n`;
+}
+
+/** Reads a request body. Returns undefined when it is larger than `limit` (the rest is discarded). */
+function readBody(req: http.IncomingMessage, limit: number): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > limit) {
+        tooLarge = true;
+        chunks.length = 0;
+      } else if (!tooLarge) {
+        chunks.push(chunk);
+      }
+    });
+    req.on('end', () => resolve(tooLarge ? undefined : Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => resolve(undefined));
+  });
+}

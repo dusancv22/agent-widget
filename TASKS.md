@@ -1,0 +1,113 @@
+# Tasks
+
+What is done and what is next. The reasoning behind the phases is in [PLANNING.md](PLANNING.md).
+
+Last updated: 2026-11-20.
+
+## Phase 0: proof test (done)
+
+- [x] Confirm hook events arrive from real VS Code chats, without restarting them
+- [x] Confirm the hook installer leaves the rest of the settings file untouched
+- [x] Measure the cost of a stopped hub
+- [x] Confirm an outside "allow" is honoured (on the build VS Code runs)
+- [x] Confirm the jump link focuses the right chat tab
+- [x] Write up the results in `docs/PROOF-TEST.md`
+
+## Phase 1: desktop widget, monitoring (done in 0.1.0)
+
+- [x] Project set-up: TypeScript, Vite, Vitest, Electron, private GitHub repository
+- [x] Hub: config and token, HTTP server, session store, event stream
+- [x] Claude Code adapter: hook reducer, tool describer, transcript reader, start-up discovery
+- [x] Hook installer and uninstaller with backup
+- [x] Codex adapter: session-file watcher and reducer
+- [x] Web UI: list, detail view, blocked-agent block, collapsed strip, sounds
+- [x] Characters and visual design
+- [x] Electron shell: always-on-top window, auto-sizing, remembered position, tray menu
+- [x] Jump to a VS Code chat tab
+- [x] Hub is restarted by the widget when it stops
+- [x] Tests for the hub
+- [x] Documentation
+
+## After the first look and the code review (done)
+
+Owner feedback:
+
+- [x] Move the widget by dragging its header (the first version could not be moved at all)
+- [x] Set the widget's height by dragging its bottom edge, with double-click to return to automatic
+- [x] A working agent is visibly animated: flowing edge, spinner, a dot circling the character
+- [x] A finished agent gets its own mark (mint edge, tick badge, "your turn") and moves to the top until it is looked at
+- [x] Test sessions left over from the proof test no longer appear: start-up discovery skips sessions whose folder is gone, and reads whether each chat is mid-turn or finished
+
+Independent code review (details in `docs/PROOF-TEST.md`):
+
+- [x] A permission prompt is tied to its own tool call, so parallel calls and subagents do not clear it
+- [x] Sessions blocked on a prompt are never demoted or removed by housekeeping
+- [x] Interrupted turns end in the widget (Codex `turn_aborted`, Claude Code `idle_prompt`)
+- [x] Codex watcher: resumed threads in old folders, half-written files, split characters, vanished files
+- [x] Unexpected errors are logged and no longer end the hub
+- [x] The hub proves its identity before the shell trusts it
+- [x] The installer only touches hooks that carry its own header, refuses unknown shapes, and detects a concurrent change
+- [x] Input checks, size caps, content security policy, no-store, restricted transcript paths, stricter shell
+- [x] Measured the cost of a failed hook call inside Claude Code (about 5 ms)
+
+## To check by hand (owner)
+
+These need a person at the screen or a tool that was not running during the build.
+
+- [ ] Start a Codex task and confirm a row appears and follows it
+- [ ] Start a Code session in the Claude desktop app and confirm a row appears
+- [ ] With two VS Code windows, use a chat in one, then click the arrow of a chat in the other
+- [ ] Drag the widget, restart it, and confirm it comes back in the same place
+- [ ] Watch a chat that runs several tools at once while one waits for permission, and confirm the row stays on "needs permission"
+- [ ] Let an agent finish, then read it in VS Code without touching the widget, and decide whether the "your turn" mark staying on is acceptable
+- [ ] Tick "Start with Windows" in the tray menu, sign out and in, and confirm it starts
+- [ ] Stop the hub for a minute and note whether VS Code shows any hook notice
+
+## Phase 2: desktop widget, interactive (next)
+
+- [ ] Test a held `PermissionRequest` call against the VS Code prompt in one chat only
+- [ ] Hub: keep permission requests open, with a timeout and a clean release when VS Code answers first
+- [ ] API: answer a permission request (allow, deny)
+- [ ] UI: Allow and Deny buttons, and the "Allowed" confirmation state
+- [ ] Answer a question: options, free text, more than one question
+- [ ] Let the widget take keyboard focus only while a text answer is being typed
+- [ ] A setting to turn interactive answering off
+- [ ] Tests for the pending-request logic
+
+## Phase 3: hub-run agents
+
+- [ ] Add the Claude Agent SDK and run one session from the hub
+- [ ] Start a new agent from the widget: choose a folder, type a prompt
+- [ ] Show the conversation of a hub-run agent in the detail view
+- [ ] "Continue from a copy" for an existing chat
+- [ ] Open a hub-run session as a VS Code tab
+
+## Phase 4: phone web app
+
+- [ ] Security design review before anything is exposed
+- [ ] Device pairing and a login session in the hub, separate from the local token
+- [ ] Audit log of remote actions
+- [ ] Mobile layout of the UI
+- [ ] Cloudflare Tunnel and login in front of the hub
+- [ ] Push notifications for "needs you" and "finished"
+- [ ] Install as a home-screen app on Android
+
+## Phase 5: hub at boot
+
+- [ ] Test whether the hub can run before sign-in under the owner's account and still use the Claude login
+- [ ] If it can: set it up as a start-up task, with the widget connecting to it after sign-in
+
+## Smaller improvements
+
+- [ ] Compact one-line rows for idle agents, or hide idle agents after a while
+- [ ] Reduce memory use (about 390 MB measured): try disabling hardware acceleration, and running the hub with plain Node
+- [ ] Decide whether "stop tracking" should also remove the hooks
+- [ ] Show in the widget when the installed hooks carry an old token or port
+- [ ] Rotate the hub log while it runs (it is only trimmed at start-up)
+- [ ] Keep settings backups in `~/.agent-widget` instead of next to Claude Code's settings
+- [ ] Look the session's folder up in the hub when jumping to a chat, instead of taking it from the page
+- [ ] Jump to a chat in the Claude desktop app and in Codex, if they offer a link for it
+- [ ] Use Codex's own event hooks if they give earlier or richer data than the files
+- [ ] Rename a chat or pin it from the widget
+- [ ] Tests for the UI components
+- [ ] An installer, so the widget does not have to run from the repository

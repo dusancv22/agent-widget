@@ -1,0 +1,169 @@
+/**
+ * Types shared by the hub (Node) and every screen (desktop widget today, phone web app later).
+ *
+ * The hub owns all state. Screens only render `AgentSession` objects and send small commands
+ * back, so nothing in this file may depend on Node or on the browser.
+ */
+
+/** Which agent product produced the session. Each provider has its own adapter in the hub. */
+export type Provider = 'claude-code' | 'codex';
+
+/** Where the session is hosted, which decides whether and how we can jump back to it. */
+export type Host =
+  | 'vscode' // Claude Code inside the VS Code extension
+  | 'desktop' // Claude Code inside the Claude desktop app (Code tab)
+  | 'terminal' // Claude Code CLI in a terminal
+  | 'sdk' // Claude Code started through the Agent SDK or `claude -p`
+  | 'codex-desktop'
+  | 'codex-vscode'
+  | 'codex-cli'
+  | 'unknown';
+
+/**
+ * - working: the agent is running a turn
+ * - needs_permission: blocked on a permission prompt
+ * - asking: blocked on a question for the user
+ * - idle: the turn finished and the agent is waiting for the next instruction
+ * - ended: the session was closed
+ */
+export type SessionStatus = 'working' | 'needs_permission' | 'asking' | 'idle' | 'ended';
+
+/** Coarse category of a step, used to pick an icon. */
+export type StepKind =
+  | 'terminal'
+  | 'edit'
+  | 'read'
+  | 'search'
+  | 'web'
+  | 'agent'
+  | 'mcp'
+  | 'question'
+  | 'task'
+  | 'message'
+  | 'other';
+
+/** One thing the agent did (usually one tool call). */
+export interface Step {
+  id: string;
+  kind: StepKind;
+  label: string;
+  status: 'running' | 'done' | 'failed';
+  startedAt: number;
+  endedAt?: number;
+}
+
+/** One entry of the agent's own task list. Drives the "3/5" progress bar. */
+export interface TaskItem {
+  id: string;
+  subject: string;
+  /** Present-tense form shown while the task is in progress, such as "Running tests". */
+  activeForm?: string;
+  status: 'pending' | 'in_progress' | 'completed';
+}
+
+/** The most recent shell command and the tail of its output. */
+export interface TerminalInfo {
+  command: string;
+  output?: string;
+  running: boolean;
+  failed?: boolean;
+}
+
+/** A permission prompt the agent is currently blocked on. */
+export interface PendingPermission {
+  toolName: string;
+  /** Human-readable description of what is being requested, such as the command line. */
+  summary: string;
+  requestedAt: number;
+  /** Hub-internal fingerprint of the tool call, used to clear the prompt when that call finishes. */
+  key?: string;
+  /** Hub-internal: the subagent that asked, or undefined for the main agent. */
+  agentId?: string;
+}
+
+/** A question the agent is currently asking the user. */
+export interface PendingQuestion {
+  header?: string;
+  question: string;
+  options: string[];
+  multiSelect: boolean;
+  /** How many questions were asked in total (only the first is shown in the widget). */
+  total: number;
+  askedAt: number;
+}
+
+/** Everything a screen needs to draw one agent. */
+export interface AgentSession {
+  id: string;
+  provider: Provider;
+  host: Host;
+  title: string;
+  /** Where the title came from, so a better source can replace a weaker one. */
+  titleSource: 'ai' | 'prompt' | 'folder';
+  /** Working directory the session started in. Used for the jump-to-tab action. */
+  cwd: string;
+  /** Folder name of `cwd`, shown as the project label. */
+  project: string;
+  status: SessionStatus;
+  /** One line describing what the agent is doing right now. */
+  activity: string;
+  tasks: TaskItem[];
+  steps: Step[];
+  terminal?: TerminalInfo;
+  permission?: PendingPermission;
+  question?: PendingQuestion;
+  /** Number of subagents currently running inside this session. */
+  subagents: number;
+  /** Short excerpt of the agent's last message, shown when the turn has finished. */
+  lastMessage?: string;
+  startedAt: number;
+  updatedAt: number;
+  /** When `status` last changed. Screens use it for "waiting 2 min" and for sounds. */
+  statusSince: number;
+  /**
+   * True from the moment the agent finishes a turn until the user looks at it (clicks its
+   * row or opens its chat from the widget) or the agent starts working again. Screens pin
+   * such sessions to the top and mark them as "your turn".
+   */
+  unread: boolean;
+  /** Hidden by the user. Any new activity brings the session back. */
+  dismissed: boolean;
+  transcriptPath?: string;
+}
+
+/** Full state sent to a screen when it connects. */
+export interface HubState {
+  hubVersion: string;
+  sessions: AgentSession[];
+}
+
+/** Messages on the live event stream (`GET /api/events`, Server-Sent Events). */
+export type HubEvent =
+  | { type: 'snapshot'; state: HubState }
+  | { type: 'session'; session: AgentSession }
+  | { type: 'removed'; id: string };
+
+/** Counts used by the progress bar. */
+export interface TaskProgress {
+  done: number;
+  total: number;
+  /** The task currently in progress, if any. */
+  current?: TaskItem;
+}
+
+/** Summarises a task list. Pure, so both the hub and the UI can use it. */
+export function taskProgress(tasks: TaskItem[]): TaskProgress {
+  const done = tasks.filter((t) => t.status === 'completed').length;
+  const current = tasks.find((t) => t.status === 'in_progress');
+  return { done, total: tasks.length, current };
+}
+
+/** True when the session is blocked in the middle of a turn, waiting for the user. */
+export function needsAttention(session: AgentSession): boolean {
+  return session.status === 'needs_permission' || session.status === 'asking';
+}
+
+/** True when the agent has finished its turn and the user has not looked at the result yet. */
+export function isYourTurn(session: AgentSession): boolean {
+  return session.status === 'idle' && session.unread;
+}

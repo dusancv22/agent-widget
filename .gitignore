@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Reference material that is someone else's content: never commit
+*.mp4
+*.mov
+*.webm
+
+# Local runtime state (the hub keeps its own in ~/.agent-widget, not in the repo)
+*.log
+.env
+.env.*
+
+# Editor and OS noise
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json

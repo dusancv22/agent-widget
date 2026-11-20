@@ -1,0 +1,224 @@
+# Architecture
+
+This document explains how Agent Widget is put together and why. Read [README.md](../README.md) first for what the tool does.
+
+## The main idea: one hub, many screens
+
+```
+                         ┌──────────────────────────────┐
+ Claude Code             │             HUB              │
+ (VS Code, Claude app,   │  background Node process     │
+  terminal)  ──hooks───▶ │                              │ ◀── SSE + HTTP ──▶ desktop widget
+                         │  ClaudeSource ─┐             │                    (Electron window)
+ Codex                   │                ├▶ SessionStore ─▶ HubServer
+ session files ──read──▶ │  CodexWatcher ─┘             │ ◀── SSE + HTTP ──▶ phone web app
+                         │                              │                    (planned)
+                         └──────────────────────────────┘
+```
+
+The **hub** is a background program that owns all state. A **screen** is anything that shows that state and sends small commands back. Today there is one screen, the desktop widget. The phone web app will be a second one.
+
+Reasons for the split:
+
+- The hub keeps tracking while the widget is closed, hidden or restarting.
+- The same web UI can be served to a phone later without rewriting anything.
+- The hub can eventually start at boot, before anyone signs in, which a window cannot.
+
+The rule that follows: **a screen never reads agent data from anywhere but the hub's API**. The desktop shell adds only things a browser cannot do (window placement, the tray icon, opening VS Code).
+
+## Parts
+
+### Hub (`src/hub/`)
+
+| File | Role |
+|---|---|
+| `main.ts` | Entry point. Loads the config, wires the parts together, starts the server. |
+| `config.ts` | Config folder, port and secret token. |
+| `server.ts` | HTTP server: hook endpoint, API, event stream, static UI files. |
+| `store.ts` | `SessionStore`, the in-memory list of sessions. Announces every change. |
+| `session.ts` | Helpers for building and updating a session object. |
+| `text.ts` | Small text helpers. |
+| `cli.ts` | Commands for installing hooks and checking or stopping the hub. |
+| `claude/source.ts` | Claude Code adapter: applies hook events, reads titles from transcripts. |
+| `claude/reducer.ts` | What each hook event means for a session. Pure function. |
+| `claude/describe.ts` | Turns a tool call into a short readable step. |
+| `claude/transcript.ts` | Reads a session's title, folder and host from its transcript file. |
+| `claude/hooks-installer.ts` | Adds and removes the hooks in Claude Code's settings. |
+| `codex/watcher.ts` | Codex adapter: follows Codex session files. |
+| `codex/reducer.ts` | What each line of a Codex session file means. Pure function. |
+
+### Screens
+
+| Path | Role |
+|---|---|
+| `src/ui/` | The web UI: a React app built by Vite into `dist/ui` and served by the hub. |
+| `src/desktop/main.ts` | The Electron shell: window, tray, starting the hub. |
+| `src/desktop/preload.ts` | The few functions the page may call in the shell. |
+| `src/desktop/vscode.ts` | Bringing a VS Code chat tab to the front. |
+| `src/ui/drag.ts` | Moving the widget and setting its height by dragging. |
+
+### Shared (`src/shared/types.ts`)
+
+The `AgentSession` type and the event-stream messages. Both the hub and the UI import it, so it must not depend on Node or on the browser.
+
+## Providers and hosts
+
+A **provider** is an agent product. Each provider has an adapter in the hub that turns the provider's own signals into the common `AgentSession` shape.
+
+| Provider | Signal | Adapter |
+|---|---|---|
+| `claude-code` | Hook events over HTTP, plus the transcript file for the title and host | `claude/source.ts` |
+| `codex` | Lines appended to `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, plus `session_index.jsonl` for titles | `codex/watcher.ts` |
+
+A **host** is the program a session runs in. It decides how the widget labels the session and whether it can jump to it.
+
+| Host | Detected from | Jump |
+|---|---|---|
+| `vscode` | Transcript `entrypoint` is `claude-vscode` | Yes |
+| `desktop` | Transcript `entrypoint` is `claude-desktop` | Not yet |
+| `terminal` | Transcript `entrypoint` is `cli` | No |
+| `sdk` | Transcript `entrypoint` starts with `sdk` | No |
+| `codex-desktop`, `codex-vscode`, `codex-cli` | Codex `originator` field | Not yet |
+
+Adding a provider means writing an adapter that calls `store.mutate(...)`. Nothing in the server or the UI needs to change.
+
+### Why Claude Code uses hooks and Codex uses files
+
+Claude Code has a documented hook system that pushes every event the moment it happens, and it is the only way to answer a permission prompt from outside (see [HOOKS.md](HOOKS.md)). One hook configuration in the user's settings covers the VS Code extension, the Claude desktop app's Code tab and the terminal, because all three run Claude Code with the same settings.
+
+Codex was found to write a complete event log per conversation, so the adapter only reads files and changes nothing in Codex's configuration. This has limits:
+
+- Codex writes an item when it has finished, not when it starts. The widget shows the latest finished step instead of the running one.
+- Approval prompts were not found in the files, so the widget cannot show "needs permission" for Codex.
+- The file format is not a published contract and may change between Codex versions.
+- Threads Codex starts on its own, such as its automatic approval reviewer, are skipped.
+
+How the files are followed:
+
+- Files already being followed, and the folders of today and yesterday, are checked every two seconds.
+- Codex keeps appending to a thread's file in the folder of the day the thread was created. So once a minute every day-folder is scanned for files that changed recently, which is how a thread resumed weeks later is found.
+- A file whose first line is still being written is looked at again on the next pass instead of being given up on.
+- Lines are split on bytes, so a character that arrives in two reads is not corrupted.
+- A file that disappears or is locked is skipped for that pass and logged. It never stops the hub.
+
+## The session model
+
+Every provider is reduced to the same object (`AgentSession` in `src/shared/types.ts`):
+
+| Field | Meaning |
+|---|---|
+| `status` | `working`, `needs_permission`, `asking`, `idle` or `ended` |
+| `activity` | One line describing what the agent is doing now |
+| `title`, `titleSource` | The chat's name and where it came from (`ai`, `prompt` or `folder`) |
+| `tasks` | The agent's own plan, which drives the progress ruler |
+| `steps` | The latest tool calls, at most 40 |
+| `terminal` | The last shell command and the end of its output |
+| `permission`, `question` | What the agent is blocked on, if anything |
+| `unread` | True from the moment the agent finishes a turn until the user looks at it or it works again |
+| `host`, `cwd`, `project` | Where it runs |
+| `dismissed` | Hidden by the user until it becomes active again |
+
+Status changes for Claude Code:
+
+```
+SessionStart ─▶ idle ──UserPromptSubmit──▶ working ──Stop──▶ idle
+                                            │   ▲
+                       PermissionRequest ───┤   ├── PostToolUse / next event
+                                            ▼   │
+                                  needs_permission
+                                            │   ▲
+              PreToolUse(AskUserQuestion) ──┤   ├── PostToolUse
+                                            ▼   │
+                                          asking
+any state ──SessionEnd──▶ ended (removed after two minutes)
+```
+
+The reducers (`claude/reducer.ts`, `codex/reducer.ts`) are pure functions: session in, event in, new session out. They hold all the meaning and are covered by tests.
+
+Rules in the Claude Code reducer that are easy to get wrong:
+
+- **A prompt belongs to one tool call.** Several tool calls can run at once, and subagents share the session's id. A permission prompt is therefore only cleared by the completion of the call it belongs to (matched by tool name and input, because the prompt event carries no call id), by the same agent moving on to a new call more than 1.5 seconds later (which means the prompt was answered or denied), or by the end of the turn. Other calls finishing leave it alone.
+- **Background subagents do not revive a finished session.** A subagent can keep using tools after the main agent has ended its turn. Those events add steps but the session stays "finished".
+- **`SessionStart` means "at the prompt"**, except when its source is `compact`, which happens in the middle of a turn.
+- **`idle_prompt` is the safety net.** Claude Code sends no `Stop` when a turn is interrupted or a permission is denied. The idle notice, about a minute later, ends the turn in the widget.
+- **Nothing is sent when a prompt is answered.** After the user allows a command in VS Code, the row keeps saying "needs permission" until that command finishes. For a long command this is visibly late. It goes away once the widget answers prompts itself.
+
+`unread` is set when a turn ends (`Stop`, or Codex's `task_complete`) and cleared when the agent works again or when a screen calls the `seen` route. Screens pin unread sessions under the blocked ones.
+
+### Housekeeping
+
+`SessionStore.sweep` runs every 30 seconds:
+
+- a closed session is removed two minutes after it ended
+- a finished session nobody touched for twelve hours is removed
+- a session that still says "working" after three hours without any event is set to idle, because it most likely stopped without reporting it
+- a session blocked on a prompt is never touched, however long the user is away
+
+When the hub starts, it lists Claude Code transcripts changed in the last 20 minutes so chats that are already open appear straight away. For each one it reads the end of the transcript to tell whether the conversation stops on a finished reply or in the middle of a turn, and skips sessions started by scripts and sessions whose folder no longer exists. This is a guess that the next hook event replaces. Such sessions are not flagged as unread, because the hub cannot know whether the user has already seen them.
+
+## The hub's HTTP API
+
+The server listens on `127.0.0.1:47615` only.
+
+| Method and path | Auth | Purpose |
+|---|---|---|
+| `GET /api/health` | None | Tells a caller that a hub is running. Returns name, version and process id. With `?nonce=<hex>` it also returns a proof that the process holds the token. |
+| `POST /hooks/claude` | Token | Receives one Claude Code hook event. Always answers `200` with an empty body. |
+| `GET /api/state` | Token | The current list of sessions. |
+| `GET /api/events` | Token | Live stream (Server-Sent Events): a `snapshot`, then `session` and `removed` messages. |
+| `GET /api/stats` | Token | Counters: hooks received, by event, connected screens. |
+| `POST /api/sessions/:id/dismiss` | Token | Hides a session. |
+| `POST /api/sessions/:id/seen` | Token | Records that the user has looked at a finished session. |
+| `POST /api/shutdown` | Token | Stops the hub. |
+| `GET /` and other paths | None | The built UI files from `dist/ui`. |
+
+Updates to one session are sent to screens at most once every 100 ms, so a burst of tool calls becomes one message.
+
+Server-Sent Events were chosen over WebSockets because the stream only flows one way, the browser reconnects by itself, it needs no extra library, and it passes through ordinary HTTP proxies and tunnels, which matters for the phone later.
+
+## Security model
+
+The hub handles sensitive data (shell commands and their output) and, in a later phase, will be able to approve commands. The rules in this version:
+
+- **Loopback only.** The server binds to `127.0.0.1`. Nothing outside the computer can connect.
+- **Shared token.** Every route that reads or changes anything requires the token from `~/.agent-widget/config.json`. Hooks and the CLI send it in the `x-agent-widget-token` header. The desktop shell sets it as an `HttpOnly`, `SameSite=Strict` cookie, because an event stream cannot carry custom headers. The hook route accepts the header only, never the cookie.
+- **Proof of identity.** Before the shell hands over the cookie, and before a second hub decides one is already running, the caller sends a random value and checks that the answer is an HMAC of it made with the token. Another program listening on the port cannot produce that.
+- **Input from outside is checked at the boundary.** A hook body must be an object with a session id. Fields of the wrong type are dropped, long values are capped, and an event that still causes an error is logged and discarded without affecting the next one.
+- **Transcript paths are restricted.** A hook names the transcript file of its session. The hub only opens `.jsonl` files inside `~/.claude/projects`.
+- **Host check.** Requests whose `Host` header is not `127.0.0.1` or `localhost` are refused. This blocks DNS rebinding, where a web page tricks the browser into calling the hub under another name.
+- **Origin check.** State-changing requests that carry an `Origin` other than the hub's own are refused, so a web page cannot send commands with the user's cookie.
+- **No cross-origin access.** The server sends no CORS headers.
+- **Observation only.** The hook endpoint always returns an empty `200`. To Claude Code that means "no opinion", so the widget cannot change what an agent does in this version.
+- **Static files.** Paths are resolved inside `dist/ui` and anything outside is refused. The page is sent with a content security policy that only allows its own files and connections to the hub, and forbids framing.
+- **No caching.** API responses are marked `no-store`.
+- **Electron.** The page runs sandboxed with context isolation and no Node access. It can call a fixed handful of functions (resize, open a session, hide, and the three drag calls). The shell accepts them only from the hub's page in the widget's main frame and checks every argument. Navigation and redirects away from the hub, new windows and all permission requests are refused. A folder path from the page is only used if it is on a local drive.
+- **A fault does not stop the hub.** Unexpected errors are written to the log and the hub keeps running.
+
+The token is stored in plain text in two files in the user's profile: `~/.agent-widget/config.json` and, inside the hook entries, `~/.claude/settings.json`. Anything running as the same Windows user can read both. That is accepted: such a program could already read the transcripts directly. To replace the token, delete `config.json`, start the hub and run `npm run hooks:install`.
+
+Opening the hub to a phone changes this picture and needs its own design (a real login in front of the hub, a paired device, an audit log, and no way to switch an agent to bypass-permissions remotely). That work is planned in [PLANNING.md](../PLANNING.md) and must not be done by simply exposing the current port.
+
+## The desktop shell
+
+- **Window.** Frameless, transparent, always on top, not shown in the taskbar, and not focusable, so a click on the widget never takes keyboard focus from the program being typed in.
+- **Sizing.** The page measures its panel and asks the shell to resize the window to fit. The window is anchored by its top-right corner, so it grows downwards and to the left.
+- **Moving.** A window that never takes focus cannot be moved through a CSS drag region: this was tested and the window did not move. So the page reports a press and pointer movement on the header, and the shell moves the window by following the real cursor position from the operating system. Coordinates from the page are not used, because they lag while the page's own window is moving. A press that travels less than four pixels stays a normal click.
+- **Height.** Dragging the grip at the bottom gives the panel a fixed height, which the window then follows. The page keeps receiving pointer events while the cursor is outside the window because it captures the pointer. The chosen height is remembered in the page's local storage.
+- **Position.** Saved to `~/.agent-widget/window.json` when the widget is moved. A saved position that is no longer on any screen is ignored.
+- **Hub lifecycle.** The shell starts the hub as a separate detached process if it is not running, and checks every 15 seconds that it still is.
+- **Jump to a chat.** For a VS Code session the shell first asks VS Code to bring the window with the session's folder forward, then opens `vscode://anthropic.claude-code/open?session=<id>`. The extension focuses the chat tab if it is already open. The first step matters with several VS Code windows open: the link is handled by whichever window was used last, and it only finds chats that belong to the folder open in that window.
+
+## Building
+
+| Output | Built by | From |
+|---|---|---|
+| `dist/hub`, `dist/desktop`, `dist/shared` | `tsc -p tsconfig.node.json` (CommonJS) | `src/hub`, `src/desktop`, `src/shared` |
+| `dist/ui` | `vite build` | `src/ui`, `src/shared` |
+
+The Node side is CommonJS because that is the simplest fit for Electron's main and preload scripts. The UI is an ES module bundle.
+
+## Testing
+
+`npm test` runs the Vitest suite in `tests/`. It covers the reducers and their status rules, the tool describer, the hook installer (including on-disk behaviour), the transcript reader, start-up discovery, the Codex watcher (against temporary files), the session store, the HTTP server (authentication, origin and host checks, identity proof, the event stream, static files) and the UI's pure logic (ordering, labels, size limits).
+
+Not covered by automated tests: the React components and the Electron shell. They were checked with screenshots (`scripts/screenshot.mjs`) and with real mouse input sent to the running widget. See [PROOF-TEST.md](PROOF-TEST.md).
