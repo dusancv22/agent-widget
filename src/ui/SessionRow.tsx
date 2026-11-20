@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { type AgentSession, type TaskItem, isYourTurn, needsAttention, taskProgress } from '../shared/types';
+import type { Look } from './appearance';
 import { canOpen } from './bridge';
 import { attentionLabel, hostLabel, since, whereLabel, yourTurnLabel } from './format';
 import { Icon, StepState } from './icons';
@@ -53,6 +54,11 @@ export function StatusLine({ session, now, className }: { session: AgentSession;
   return <span className={`${className} status`}>{session.activity}</span>;
 }
 
+/** A small square in the project's colour, shown before the project name. */
+export function ProjectSwatch({ colour }: { colour: string }): ReactElement {
+  return <span className="swatch" style={{ background: colour }} aria-hidden="true" />;
+}
+
 /** CSS classes describing a session's state, shared by the row and the detail view. */
 export function stateClasses(base: string, session: AgentSession): string {
   return `${base} ${base}--${session.status}${isYourTurn(session) ? ` ${base}--yourturn` : ''}`;
@@ -96,6 +102,8 @@ export function AttentionBlock({ session, onOpen }: { session: AgentSession; onO
 
 export interface SessionRowProps {
   session: AgentSession;
+  /** Shape and colour of the character. The colour stands for the project. */
+  look: Look;
   now: number;
   onSelect: () => void;
   onOpen: () => void;
@@ -103,18 +111,21 @@ export interface SessionRowProps {
 }
 
 /** One agent in the list. */
-export function SessionRow({ session, now, onSelect, onOpen, onDismiss }: SessionRowProps): ReactElement {
+export function SessionRow({ session, look, now, onSelect, onOpen, onDismiss }: SessionRowProps): ReactElement {
   return (
     <li className={stateClasses('row', session)}>
       <div className="row__line">
         <button type="button" className="row__main" onClick={onSelect} title="Show what this agent is doing">
-          <Solid seed={session.id} status={session.status} yourTurn={isYourTurn(session)} size={36} />
+          <Solid look={look} status={session.status} yourTurn={isYourTurn(session)} size={36} />
           <span className="row__text">
             <span className="row__title">{session.title}</span>
             <StatusLine session={session} now={now} className="row__activity" />
             <span className="row__meta">
               <TaskRuler tasks={session.tasks} />
-              <span className="row__where">{whereLabel(session)}</span>
+              <span className="row__where">
+                <ProjectSwatch colour={look.colour} />
+                {whereLabel(session)}
+              </span>
             </span>
           </span>
         </button>

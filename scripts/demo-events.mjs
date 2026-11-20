@@ -34,7 +34,7 @@ async function send(n, cwd, title, event) {
 }
 
 async function clear() {
-  for (let n = 1; n <= 4; n += 1) {
+  for (let n = 1; n <= 5; n += 1) {
     await fetch(`${base}/api/sessions/${id(n)}/dismiss`, { method: 'POST', headers }).catch(() => undefined);
   }
   fs.rmSync(transcriptDir, { recursive: true, force: true });
@@ -111,7 +111,19 @@ const todos = (done, current, pending) => ({
   await s({ hook_event_name: 'Stop', last_assistant_message: 'The timeout was caused by a missing heartbeat. I added one every 20 seconds and the queue test now passes.' });
 }
 
-console.log('Added 4 demo agents. Remove them with: npm run demo -- clear');
+// 5. A second chat in the same project as the first, so they share a colour.
+{
+  const s = (event) => send(5, 'C:\\repos\\pavilion-site', 'Compress the gallery images', event);
+  await s({ hook_event_name: 'UserPromptSubmit', prompt: 'Compress the gallery images' });
+  await s({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'e1',
+    tool_input: { command: 'npx sharp-cli -i gallery/*.jpg -o dist/gallery -q 78', description: 'Compress the gallery images' },
+  });
+}
+
+console.log('Added 5 demo agents. Remove them with: npm run demo -- clear');
 }
 
 await (process.argv[2] === 'clear' ? clear() : add());

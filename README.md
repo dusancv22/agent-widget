@@ -28,6 +28,7 @@ Version 0.1.0 covers **monitoring**:
 - agents waiting for permission or asking a question are pinned to the top, with the command or question shown
 - agents that have finished are pinned below those until you look at them
 - a working agent is visibly animated, so a glance tells working from waiting
+- chats of the same project share a colour
 - a button that brings the right VS Code chat tab to the front
 - move the widget, set its height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
 
@@ -80,7 +81,7 @@ The widget never takes keyboard focus, so clicking it does not interrupt what yo
 
 Order in the list: blocked agents first (longest wait at the top), then newly finished agents (latest at the top), then everything else in the order it was started. Rows only move when an agent starts or stops needing you.
 
-Each agent keeps the same shape and colour for as long as its chat exists.
+**Colour is the project.** Every chat working in the same folder has the same colour, on its character and on the small square before the project name, so chats that belong together are easy to spot, also in the collapsed strip. Chats of the same project get different shapes. A project keeps its colour from day to day.
 
 ## Commands
 

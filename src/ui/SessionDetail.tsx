@@ -3,7 +3,8 @@ import { type AgentSession, type TaskItem, isYourTurn } from '../shared/types';
 import { canOpen } from './bridge';
 import { hostLabel, whereLabel } from './format';
 import { Icon, StepIcon, StepState } from './icons';
-import { AttentionBlock, StatusLine, TaskRuler, stateClasses } from './SessionRow';
+import type { Look } from './appearance';
+import { AttentionBlock, ProjectSwatch, StatusLine, TaskRuler, stateClasses } from './SessionRow';
 import { Solid } from './Solid';
 
 /** How many of the latest steps the detail view lists. */
@@ -17,6 +18,8 @@ function taskState(status: TaskItem['status']): 'running' | 'done' | undefined {
 
 export interface SessionDetailProps {
   session: AgentSession;
+  /** Shape and colour of the character. The colour stands for the project. */
+  look: Look;
   now: number;
   onBack: () => void;
   onOpen: () => void;
@@ -24,7 +27,7 @@ export interface SessionDetailProps {
 }
 
 /** Everything known about one agent: its plan, its latest steps and its last shell command. */
-export function SessionDetail({ session, now, onBack, onOpen, onDismiss }: SessionDetailProps): ReactElement {
+export function SessionDetail({ session, look, now, onBack, onOpen, onDismiss }: SessionDetailProps): ReactElement {
   const steps = session.steps.slice(-STEPS_SHOWN);
   const { terminal } = session;
 
@@ -34,10 +37,13 @@ export function SessionDetail({ session, now, onBack, onOpen, onDismiss }: Sessi
         <button type="button" className="tool" onClick={onBack} title="Back to all agents" aria-label="Back to all agents">
           <Icon name="back" />
         </button>
-        <Solid seed={session.id} status={session.status} yourTurn={isYourTurn(session)} size={40} />
+        <Solid look={look} status={session.status} yourTurn={isYourTurn(session)} size={40} />
         <div className="detail__titles">
           <h2 className="detail__title">{session.title}</h2>
-          <p className="detail__where">{whereLabel(session)}</p>
+          <p className="detail__where">
+            <ProjectSwatch colour={look.colour} />
+            {whereLabel(session)}
+          </p>
         </div>
       </div>
 

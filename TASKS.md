@@ -39,6 +39,7 @@ Owner feedback:
 - [x] Test sessions left over from the proof test no longer appear: start-up discovery skips sessions whose folder is gone, and reads whether each chat is mid-turn or finished
 
 - [x] The list of agents survives a restart of the hub: it is saved to disk, restored on start and checked against each chat's transcript. Before this, a restart kept only chats active in the previous 20 minutes.
+- [x] Chats of the same project share a colour (character and a swatch before the project name), and get different shapes within the project
 
 Independent code review (details in `docs/PROOF-TEST.md`):
 
@@ -88,6 +89,7 @@ These need a person at the screen or a tool that was not running during the buil
 ## Phase 4: phone web app
 
 - [ ] Security design review before anything is exposed
+- [ ] Move project colour assignment into the hub, so the phone and the desktop show the same colours
 - [ ] Device pairing and a login session in the hub, separate from the local token
 - [ ] Audit log of remote actions
 - [ ] Mobile layout of the UI

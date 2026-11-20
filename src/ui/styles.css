@@ -924,3 +924,15 @@ html:not(.in-desktop) .panel {
     transform: scale(1);
   }
 }
+/* ---------- Project colour ---------- */
+
+/* The same colour as the character's body: chats with the same swatch work in the same project. */
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(11, 27, 46, 0.6);
+  vertical-align: 0;
+}

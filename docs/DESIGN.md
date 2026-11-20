@@ -54,7 +54,22 @@ An agent that finished and that you have already looked at has no edge, no badge
 | Blue | `#7CC4FF` | Working. The task in progress. |
 | Coral | `#FF8F7E` | Failed steps |
 
-Character bodies use six other colours (coral, sky, lilac, pink, sand and plaster grey).
+### Project colours
+
+Character bodies are coloured by **project**: every chat working in the same folder has the same colour. The same colour is repeated in a small square before the project name, in the row and in the detail view.
+
+| Colour | Value |
+|---|---|
+| Coral | `#FF8F7E` |
+| Lilac | `#C3A6FF` |
+| Sand | `#E9D8A6` |
+| Pink | `#FF9EC7` |
+| Plaster | `#D5DEE8` |
+| Periwinkle | `#8F9BFF` |
+| Clay | `#C99A6B` |
+| Olive | `#B7C96A` |
+
+None of them is close to marigold, mint or the working blue, so a project can never be mistaken for a status. A new project gets the colour that the fewest projects on screen are using, so projects shown at the same time only share a colour when there are more than eight of them. Each project's colour is remembered, so it stays the same from day to day.
 
 ## Type
 
@@ -73,7 +88,12 @@ Text is written in sentence case. There are no all-caps labels.
 
 ## The characters
 
-Each agent is one of five solids: box, cylinder, cone, sphere or prism, in one of six colours. Shape and colour are picked from the session id, so an agent looks the same for as long as its chat exists and across restarts of the widget.
+Each agent is one of five solids: box, cylinder, cone, sphere or prism.
+
+- **The colour says which project** the chat belongs to (see above).
+- **The shape tells the chats of one project apart.** Two chats in the same project get different solids, as long as the project has no more than five chats on screen.
+
+A chat keeps its shape and colour for as long as it is listed.
 
 The character carries the status by itself, which matters in the collapsed strip where there is no text:
 
@@ -128,7 +148,8 @@ Two short synthesised sounds, both optional (the speaker button in the header):
 
 ## Things to keep in mind when changing the UI
 
-- Do not give marigold, mint or blue a second meaning.
+- Do not give marigold, mint or blue a second meaning. Project colours must stay clearly different from all three.
+- Colour is the project, shape is the chat. Do not pick colours per chat again.
 - Only rows that need the user may change position. Working and seen agents stay where they are.
 - Keep the row to three lines. Extra information belongs in the detail view.
 - The widget window never takes keyboard focus. That is why moving and resizing are done by hand in `src/ui/drag.ts`: the usual CSS drag region does nothing in such a window.

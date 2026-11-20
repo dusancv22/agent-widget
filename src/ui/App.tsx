@@ -1,5 +1,6 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { type AgentSession, isYourTurn, needsAttention } from '../shared/types';
+import { useAppearance } from './appearance';
 import { usePanelResize, useWindowDrag } from './drag';
 import { useHub, useStoredFlag, useStoredNumber, useTick } from './hub';
 import { Icon } from './icons';
@@ -36,6 +37,8 @@ export function App(): ReactElement {
     if (to === 'needs_permission' || to === 'asking') playAttention();
     else if (to === 'idle' && from !== undefined && from !== 'ended') playDone();
   });
+  /** Each chat's character: the colour is its project's, the shape tells chats of one project apart. */
+  const lookOf = useAppearance(hub.sessions);
   const now = useTick(20_000);
   const panel = useRef<HTMLElement>(null);
   const drag = useWindowDrag();
@@ -98,14 +101,14 @@ export function App(): ReactElement {
                 key={session.id}
                 type="button"
                 className="pill__agent"
-                title={`${session.title}: ${session.activity}`}
-                aria-label={session.title}
+                title={`${session.title} (${session.project}): ${session.activity}`}
+                aria-label={`${session.title}, ${session.project}`}
                 onClick={() => {
                   select(session);
                   collapse(false);
                 }}
               >
-                <Solid seed={session.id} status={session.status} yourTurn={isYourTurn(session)} size={24} />
+                <Solid look={lookOf(session)} status={session.status} yourTurn={isYourTurn(session)} size={24} />
               </button>
             ))}
             <button type="button" className="tool" onClick={() => collapse(false)} title="Show the list" aria-label="Show the list">
@@ -158,6 +161,7 @@ export function App(): ReactElement {
           {selected ? (
             <SessionDetail
               session={selected}
+              look={lookOf(selected)}
               now={now}
               onBack={() => setSelectedId(undefined)}
               onOpen={() => open(selected)}
@@ -173,6 +177,7 @@ export function App(): ReactElement {
                 <SessionRow
                   key={session.id}
                   session={session}
+                  look={lookOf(session)}
                   now={now}
                   onSelect={() => select(session)}
                   onOpen={() => open(session)}

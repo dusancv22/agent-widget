@@ -1,16 +1,12 @@
 import type { ReactElement } from 'react';
 import type { SessionStatus } from '../shared/types';
-import { hash } from './format';
+import type { Look, Shape } from './appearance';
 
-/**
+/*
  * The widget's characters: the basic solids of a 3D modelling program, each with a face.
- * Every session gets one shape and one colour, picked from its id so it never changes.
+ * Which solid and which colour a chat gets is decided in appearance.ts: the colour stands
+ * for the project, and the shape tells the chats of one project apart.
  */
-const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'prism'] as const;
-type Shape = (typeof SHAPES)[number];
-
-/** Body colours. Marigold and mint are not in this list: they are reserved for status marks. */
-const COLOURS = ['#FF8F7E', '#7CC4FF', '#C3A6FF', '#FF9EC7', '#E9D8A6', '#D5DEE8'];
 
 const LINE = '#0B1B2E';
 const WORKING = '#7CC4FF';
@@ -62,8 +58,8 @@ function prefersReducedMotion(): boolean {
 }
 
 export interface SolidProps {
-  /** Session id. Decides the shape and colour. */
-  seed: string;
+  /** Shape and body colour, from `useAppearance`. */
+  look: Look;
   status: SessionStatus;
   /** The agent has finished and the user has not looked at the result yet. */
   yourTurn?: boolean;
@@ -77,10 +73,8 @@ export interface SolidProps {
  * - finished, not looked at yet: a mint tick badge, eyes open
  * - idle: eyes closed
  */
-export function Solid({ seed, status, yourTurn = false, size }: SolidProps): ReactElement {
-  const value = hash(seed);
-  const shape = SHAPES[value % SHAPES.length] ?? 'box';
-  const colour = COLOURS[Math.floor(value / SHAPES.length) % COLOURS.length] ?? '#7CC4FF';
+export function Solid({ look, status, yourTurn = false, size }: SolidProps): ReactElement {
+  const { shape, colour } = look;
   const { body, light, eyes } = GEOMETRY[shape];
   const [left, right, eyeY] = eyes;
   const blocked = status === 'needs_permission' || status === 'asking';

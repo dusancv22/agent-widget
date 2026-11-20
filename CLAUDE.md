@@ -33,7 +33,7 @@ To look at the UI without a person at the screen: quit the widget, then `node sc
 3. **Screens get data only from the hub's API.** Do not read transcripts or session files from the Electron shell or the UI.
 4. **Everything from outside is untrusted input**: hook payloads, Codex session lines, IPC messages from the page. Keep the defensive parsing.
 5. **Never expose the hub beyond the loopback address** as a shortcut for phone access. That phase has its own security design.
-6. **Each status colour has one meaning in the UI**: marigold is "blocked on you", mint is "finished, your turn", blue is "working". Only agents in the first two states change position. See `docs/DESIGN.md`.
+6. **Each status colour has one meaning in the UI**: marigold is "blocked on you", mint is "finished, your turn", blue is "working". Only agents in the first two states change position. Character colour means the project (`src/ui/appearance.ts`), and no project colour may resemble a status colour. See `docs/DESIGN.md`.
 7. **A permission prompt belongs to one tool call.** Do not clear `permission` or `question` on unrelated events. The rules and their reasons are in `docs/ARCHITECTURE.md` under "The session model", and `tests/status-rules.test.ts` holds them in place.
 
 ## Things that will trip you up
