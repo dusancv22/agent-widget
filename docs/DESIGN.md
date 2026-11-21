@@ -146,6 +146,14 @@ Two short synthesised sounds, both optional (the speaker button in the header):
 - two rising notes when an agent becomes blocked
 - one low note when an agent finishes its turn
 
+## App icon
+
+The desktop shortcut and the tray use the box character standing on a blueprint tile with a faint grid. A flat orbit circles its base, like the working dot in the widget. A marigold dot with a short trail and a smaller mint dot travel on it. The figure itself is working blue, so the icon shows all three status colours without giving them a new meaning.
+
+- `assets/icon.svg` is the full artwork, used from 40 px up.
+- `assets/icon-small.svg` is used for 16 to 32 px, which covers the tray and small Explorer views. It drops the grid, the orbit and the glow, draws the figure larger with heavier lines, and sets the eyes wider so they stay two dots at 16 px.
+- `npm run icons` renders both into `assets/icon.ico` (10 sizes), `assets/icon.png` and the tray images at 100, 150 and 200 % scaling. Edit the SVGs, never the rendered files.
+
 ## Things to keep in mind when changing the UI
 
 - Do not give marigold, mint or blue a second meaning. Project colours must stay clearly different from all three.

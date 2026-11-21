@@ -54,6 +54,8 @@ npm run widget
 
 `npm run widget` starts the widget in the background and returns. The widget starts the hub if it is not running. `npm start` builds first and then does the same.
 
+To start it with a double-click, run `npm run shortcut`. It puts an **Agent Widget** shortcut with the app icon on the desktop. Add `-- --start-menu` to also put one in the Start menu, so typing "Agent Widget" after the Windows key finds it. Double-clicking the shortcut while the widget is running shows it again. If the project folder moves, run the command again.
+
 To have it start when you sign in to Windows, right-click the tray icon and tick **Start with Windows**.
 
 ## Using it
@@ -91,6 +93,8 @@ Order in the list: blocked agents first (longest wait at the top), then newly fi
 |---|---|
 | `npm run widget` | Start the widget in the background |
 | `npm run widget:attach` | Start the widget and keep its output in the terminal |
+| `npm run shortcut` | Put an Agent Widget shortcut on the desktop (`-- --start-menu` adds one to the Start menu) |
+| `npm run icons` | Render the app and tray icons from `assets/icon.svg` and `assets/icon-small.svg` |
 | `npm run hub` | Run only the hub in the terminal |
 | `npm run hub:status` | Show whether the hub is running and how many events it has received |
 | `npm run hub:stop` | Stop the hub |
@@ -146,6 +150,7 @@ Nothing is sent off this computer. The hub listens on the local loopback address
 1. Right-click the tray icon and choose "Quit widget and stop tracking".
 2. Run `npm run hooks:uninstall`.
 3. Delete `%USERPROFILE%\.agent-widget`.
+4. Delete the **Agent Widget** shortcut from the desktop (and from the Start menu, if you added one there).
 
 ## Repository layout
 
@@ -156,7 +161,8 @@ Nothing is sent off this computer. The hub listens on the local loopback address
 | `src/desktop/` | The Electron shell: window, tray, opening VS Code |
 | `src/shared/` | Types shared by the hub and the UI |
 | `tests/` | Tests for the hub |
-| `scripts/` | Launcher, icon generator, demo data, screenshot aid, proof test |
+| `scripts/` | Launcher, shortcut maker, icon renderer, demo data, screenshot aid, proof tests |
+| `assets/` | Icon artwork (`icon.svg`, `icon-small.svg`) and the rendered `.ico` and tray images |
 | `docs/` | Architecture, hooks, design, proof-test results, reference notes |
 
 ## Documentation

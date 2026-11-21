@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!--
+    Agent Widget icon, full detail (used from 40 px up; icon-small.svg covers smaller sizes).
+    The widget's box character stands on a blueprint tile. A flat orbit circles its base,
+    like the working dot in the app. A marigold dot with a short trail and a mint dot
+    travel on it. The figure is working blue, so all three status colours appear.
+    Render with `npm run icons`.
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#21416A"/>
+      <stop offset="1" stop-color="#0C1A2D"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" x="8" y="8">
+      <path d="M24 0H0V24" fill="none" stroke="#7CC4FF" stroke-opacity="0.1" stroke-width="1.5"/>
+    </pattern>
+    <radialGradient id="pool">
+      <stop offset="0" stop-color="#7CC4FF" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#7CC4FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#FFB627" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#FFB627" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="140" y1="0" x2="206" y2="0">
+      <stop offset="0" stop-color="#FFB627" stop-opacity="0"/>
+      <stop offset="1" stop-color="#FFB627" stop-opacity="0.9"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="8" y="8" width="240" height="240" rx="56"/>
+    </clipPath>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <g clip-path="url(#clip)">
+    <rect x="8" y="8" width="240" height="240" fill="url(#grid)"/>
+    <ellipse cx="128" cy="188" rx="120" ry="44" fill="url(#pool)"/>
+  </g>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+
+  <!-- Far half of the orbit, and the mint dot travelling along it -->
+  <path d="M32 186a96 24 0 0 1 192 0" fill="none" stroke="#7CC4FF" stroke-opacity="0.45" stroke-width="4"/>
+  <circle cx="41" cy="176" r="9" fill="#86E3B5" stroke="#0B1B2E" stroke-width="4.5"/>
+
+  <!-- Character: front, top and side faces, then the eyes -->
+  <ellipse cx="128" cy="186" rx="70" ry="9" fill="#06101C" fill-opacity="0.55"/>
+  <g stroke="#0B1B2E" stroke-width="7" stroke-linejoin="round">
+    <path d="M64 84h100v100H64z" fill="#7CC4FF"/>
+    <path d="M64 84l28-32h100l-28 32z" fill="#C2E5FF"/>
+    <path d="M164 84l28-32v100l-28 32z" fill="#4E98DC"/>
+  </g>
+  <circle cx="96" cy="134" r="9.5" fill="#0B1B2E"/>
+  <circle cx="132" cy="134" r="9.5" fill="#0B1B2E"/>
+  <circle cx="93" cy="130.5" r="3" fill="#FFFFFF" fill-opacity="0.9"/>
+  <circle cx="129" cy="130.5" r="3" fill="#FFFFFF" fill-opacity="0.9"/>
+
+  <!-- Near half of the orbit, and the marigold dot with its trail -->
+  <path d="M32 186a96 24 0 0 0 192 0" fill="none" stroke="#7CC4FF" stroke-opacity="0.75" stroke-width="4"/>
+  <path d="M152.8 209.2a96 24 0 0 0 58.3 -11.2" fill="none" stroke="url(#trail)" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="211" cy="198" r="36" fill="url(#glow)"/>
+  <circle cx="211" cy="198" r="14" fill="#FFB627" stroke="#0B1B2E" stroke-width="5"/>
+</svg>

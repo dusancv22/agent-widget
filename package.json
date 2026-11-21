@@ -19,6 +19,7 @@
     "hooks:status": "node dist/hub/cli.js hooks-status",
     "demo": "node scripts/demo-events.mjs",
     "icons": "node scripts/make-icons.mjs",
+    "shortcut": "node scripts/make-shortcut.mjs",
     "dev:ui": "vite",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.ui.json --noEmit"

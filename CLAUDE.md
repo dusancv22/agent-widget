@@ -20,6 +20,8 @@ npm run widget      # start the widget (it starts the hub)
 npm run hub:status  # is the hub running, how many events has it received
 npm run hub:stop    # stop the hub (a running widget restarts it within 15 s)
 npm run demo        # add four made-up agents; `npm run demo -- clear` removes them
+npm run shortcut    # desktop shortcut with the app icon (`-- --start-menu` adds a Start menu one)
+npm run icons       # render assets/icon.ico and the tray images from the two SVGs in assets/
 ```
 
 After changing hub code: `npm run build:node`, then `npm run hub:stop`. The running widget starts the new build. After changing UI code: `npm run build:ui`. The widget page needs a reload, which means restarting the widget from its tray menu.

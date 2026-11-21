@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!--
+    Agent Widget icon for 16 to 32 px (the tray, small Explorer views). Same character as
+    icon.svg, drawn larger and with heavier lines. The grid, orbit and glow are left out
+    because they turn to noise at this size. Render with `npm run icons`.
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#21416A"/>
+      <stop offset="1" stop-color="#0C1A2D"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <g stroke="#0B1B2E" stroke-width="13" stroke-linejoin="round">
+    <path d="M46 88h120v120H46z" fill="#7CC4FF"/>
+    <path d="M46 88l34-38h120l-34 38z" fill="#C2E5FF"/>
+    <path d="M166 88l34-38v120l-34 38z" fill="#4E98DC"/>
+  </g>
+  <!-- Eyes set wider than in icon.svg, so they stay two dots at 16 px. -->
+  <circle cx="80" cy="148" r="15" fill="#0B1B2E"/>
+  <circle cx="132" cy="148" r="15" fill="#0B1B2E"/>
+  <circle cx="204" cy="204" r="27" fill="#FFB627" stroke="#0B1B2E" stroke-width="11"/>
+</svg>
