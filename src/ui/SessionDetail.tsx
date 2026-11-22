@@ -123,8 +123,11 @@ export function SessionDetail({ session, look, prompt, now, onBack, onOpen, onDi
           <button type="button" className="btn" onClick={onOpen}>
             Open in {hostLabel(session.host)}
           </button>
-        ) : (
+        ) : window.agentWidget ? (
+          // Only the desktop widget can open chats at all. In a phone's browser the note would only confuse.
           <span className="detail__hint">Opening a chat from here works for VS Code only, for now.</span>
+        ) : (
+          <span />
         )}
         <button type="button" className="btn btn--quiet" onClick={onDismiss}>
           Remove from the list

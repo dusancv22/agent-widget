@@ -164,7 +164,7 @@ export function App(): ReactElement {
                 <Icon name="gauge" />
               </button>
             )}
-            <button type="button" className="tool" onClick={() => collapse(true)} title="Shrink to a strip" aria-label="Shrink to a strip">
+            <button type="button" className="tool tool--collapse" onClick={() => collapse(true)} title="Shrink to a strip" aria-label="Shrink to a strip">
               <Icon name="collapse" />
             </button>
             {inDesktop && (

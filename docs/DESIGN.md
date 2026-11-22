@@ -155,6 +155,15 @@ The desktop shortcut and the tray use the box character standing on a blueprint 
 - `assets/icon-small.svg` is used for 16 to 32 px, which covers the tray and small Explorer views. It drops the grid, the orbit and the glow, draws the figure larger with heavier lines, and sets the eyes wider so they stay two dots at 16 px.
 - `npm run icons` renders both into `assets/icon.ico` (10 sizes), `assets/icon.png` and the tray images at 100, 150 and 200 % scaling. Edit the SVGs, never the rendered files.
 
+## On a phone
+
+The same page runs in a phone's browser (Phase 4). Below 600 px wide, and only outside the desktop widget, the panel becomes the whole screen: the header on top, the list or one agent's details filling the rest and scrolling, plan usage at the bottom. The rest of the design is unchanged.
+
+- Buttons are at least 40 px, and options in a question are tall rows.
+- Text is 14 px, and the answer box is 16 px, because phone browsers zoom in on smaller text boxes when they are tapped.
+- The header and the usage strip keep clear of the notch and the home bar (`env(safe-area-inset-*)`).
+- Things only the desktop can do are not shown: the strip view, opening a chat, and notes about opening chats.
+
 ## Plan usage
 
 A quiet strip at the bottom of the panel, on the sunken background, so it never competes with the agents. One line per limit: name, a thin bar, the share used in tabular figures, and when it starts over. Bars are neutral (`--ink-soft`). They turn coral (`--fail`) from 80%, or when the service calls it a warning, and at 100% the figure turns coral too. They never use marigold, mint or working blue. Old numbers get a short note on the provider's line instead of a different colour.

@@ -1191,3 +1191,111 @@ html:not(.in-desktop) .panel {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------- Phone ---------- */
+
+/*
+ * In a phone's browser the panel is the whole screen: the header on top, the list (or one
+ * agent's details) filling the rest and scrolling, plan usage at the bottom. Buttons are at
+ * least 40 px for a finger. None of this applies in the desktop widget.
+ */
+@media (max-width: 600px) {
+  html:not(.in-desktop) body {
+    font-size: 14px;
+    background: var(--panel);
+  }
+
+  html:not(.in-desktop) .stage {
+    padding: 0;
+  }
+
+  html:not(.in-desktop) .panel {
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  html:not(.in-desktop) .bar {
+    padding: calc(8px + env(safe-area-inset-top)) 6px 8px 16px;
+  }
+
+  html:not(.in-desktop) .bar__title {
+    font-size: 16px;
+  }
+
+  html:not(.in-desktop) .panel__body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  html:not(.in-desktop) .rows,
+  html:not(.in-desktop) .detail__body {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  html:not(.in-desktop) .detail {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  html:not(.in-desktop) .tool {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* A strip of characters makes sense on a desktop, not on a phone screen. */
+  html:not(.in-desktop) .tool--collapse {
+    display: none;
+  }
+
+  html:not(.in-desktop) .row__actions {
+    padding: 2px 2px 0 0;
+  }
+
+  html:not(.in-desktop) .btn {
+    padding: 10px 16px 9px;
+    font-size: 14px;
+  }
+
+  html:not(.in-desktop) .choice {
+    padding: 10px 12px;
+  }
+
+  html:not(.in-desktop) .detail__foot .btn {
+    white-space: nowrap;
+  }
+
+  html:not(.in-desktop) .choice__label {
+    font-size: 14px;
+  }
+
+  html:not(.in-desktop) .choice__note,
+  html:not(.in-desktop) .quiz__type {
+    font-size: 13px;
+  }
+
+  /* 16 px or more, or the phone's browser zooms in when the box is tapped. */
+  html:not(.in-desktop) .typed {
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+
+  html:not(.in-desktop) .usage {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  html:not(.in-desktop) .usage__limit {
+    grid-template-columns: 80px 1fr 40px 96px;
+    font-size: 12.5px;
+  }
+
+  html:not(.in-desktop) .usage__head {
+    font-size: 13px;
+  }
+}

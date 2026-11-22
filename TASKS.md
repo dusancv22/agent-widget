@@ -113,7 +113,7 @@ Bars in the widget for the subscription limits of Claude and Codex, with their r
 - [ ] Move project colour assignment into the hub, so the phone and the desktop show the same colours
 - [ ] Device pairing and a login session in the hub, separate from the local token
 - [ ] Audit log of remote actions
-- [ ] Mobile layout of the UI
+- [x] Mobile layout of the UI: full screen, finger-sized buttons, no strip view, desktop-only notes hidden (checked with `scripts/phone-preview.mjs` at 390x844)
 - [ ] Cloudflare Tunnel and login in front of the hub
 - [ ] Push notifications for "needs you" and "finished"
 - [ ] Install as a home-screen app on Android

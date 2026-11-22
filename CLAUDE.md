@@ -28,6 +28,8 @@ After changing hub code: `npm run build:node`, then `npm run hub:stop`. The runn
 
 To look at the UI without a person at the screen: quit the widget, then `node scripts/screenshot.mjs out.png [query]`, where the query is `open=<session id>` or `view=strip`. Only one widget runs at a time.
 
+To see the page as a phone shows it: `node scripts/phone-preview.mjs out.png [query] [--size 390x844]`. It needs a running hub but not a closed widget: it uses its own hidden window with a phone's size, touch input and no desktop bridge.
+
 ## Rules that must not be broken
 
 1. **The hub must never slow down or block an agent session.** The hook endpoint answers every call with an empty `200` straight away. The only exception is a permission prompt or question held by `src/hub/claude/permissions.ts`, which is safe because the chat shows its own prompt or question card at the same time (proven in `docs/PROOF-TEST.md`, sections 10 to 13). Do not hold anything else (plan approvals included), and do not hold prompts from hosts that were not tested (terminal sessions).
