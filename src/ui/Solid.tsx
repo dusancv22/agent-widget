@@ -5,7 +5,10 @@ import type { Look, Shape } from './appearance';
 /*
  * The widget's characters: the basic solids of a 3D modelling program, each with a face.
  * Which solid and which colour a chat gets is decided in appearance.ts: the colour stands
- * for the project, and the shape tells the chats of one project apart.
+ * for the project, and the shape tells the chats apart.
+ *
+ * Every shape must read at 24 px (the collapsed strip), and no edge of its light face may
+ * run through an eye: keep the eyes on the plain body colour.
  */
 
 const LINE = '#0B1B2E';
@@ -38,8 +41,9 @@ const GEOMETRY: Record<Shape, Geometry> = {
   },
   cone: {
     body: <path d="M20 5 7 33a13 5 0 0 0 26 0z" />,
-    light: <path d="M20 5 7 33a13 5 0 0 1 9-4.6z" />,
-    eyes: [16, 24, 28],
+    // A sliver down the left side that ends on the front of the base, clear of the eyes.
+    light: <path d="M20 5 7 33a13 5 0 0 0 3 3.2z" />,
+    eyes: [16.5, 24.5, 29],
   },
   sphere: {
     body: <circle cx="20" cy="23" r="14.5" />,
@@ -50,6 +54,46 @@ const GEOMETRY: Record<Shape, Geometry> = {
     body: <path d="M5 13v19l6 5h18l6-5V13l-6 5H11z" />,
     light: <path d="M11 8h18l6 5-6 5H11l-6-5z" />,
     eyes: [16, 24, 27],
+  },
+  pyramid: {
+    // Square base seen from the front left: a narrow lit face and a wide front face.
+    body: <path d="M19 5 5 31l8 6 22-4z M19 5 13 37" />,
+    light: <path d="M19 5 5 31l8 6z" />,
+    eyes: [20, 27, 29],
+  },
+  torus: {
+    // The hole is cut out, so the panel shows through it.
+    body: <path fillRule="evenodd" d="M4 26a16 12 0 1 0 32 0a16 12 0 1 0-32 0z M13.5 23a6.5 3.5 0 1 0 13 0a6.5 3.5 0 1 0-13 0z" />,
+    light: <path d="M7.2 21.5a14 9.5 0 0 1 11.3-6.9 15 11 0 0 0-8.6 8.4z" />,
+    eyes: [15, 25, 31.5],
+  },
+  capsule: {
+    body: <path d="M11 15a9 9 0 0 1 18 0v15a9 9 0 0 1-18 0z" />,
+    light: <path d="M13.6 14.5a6.5 6.5 0 0 1 5-6 7.5 7.5 0 0 0-2.6 6v5.5h-2.4z" />,
+    eyes: [16, 24, 24],
+  },
+  dome: {
+    body: <path d="M4 34a16 16 0 0 1 32 0a16 4.5 0 0 1-32 0z" />,
+    light: <path d="M8 28a13 13 0 0 1 10-9.6 14.5 14.5 0 0 0-7.4 10.4z" />,
+    eyes: [15, 25, 29],
+  },
+  gem: {
+    // An octahedron: the open sub-paths draw the girdle and the front edge of the crown.
+    body: <path d="M20 4 34 20 20 38 6 20z M6 20l13 2.5 15-2.5 M20 4l-1 18.5" />,
+    light: <path d="M20 4 6 20l13 2.5z" />,
+    eyes: [15, 24, 27.5],
+  },
+  wedge: {
+    // A ramp: triangular front, the slope on top is the lit face.
+    body: <path d="M5 37h24V13z M29 37l6-7V6l-6 7z" />,
+    light: <path d="M5 37 29 13l6-7-24 24z" />,
+    eyes: [18, 25, 30.5],
+  },
+  frustum: {
+    // A truncated cone.
+    body: <path d="M13 11 7 33a13 5 0 0 0 26 0L27 11z" />,
+    light: <ellipse cx="20" cy="11" rx="7" ry="3.2" />,
+    eyes: [15, 25, 27],
   },
 };
 

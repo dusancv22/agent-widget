@@ -40,6 +40,7 @@ Owner feedback:
 
 - [x] The list of agents survives a restart of the hub: it is saved to disk, restored on start and checked against each chat's transcript. Before this, a restart kept only chats active in the previous 20 minutes.
 - [x] Chats of the same project share a colour (character and a swatch before the project name), and get different shapes within the project
+- [x] Twelve solids instead of five, and a shape repeats on screen only once all twelve are in use
 
 Independent code review (details in `docs/PROOF-TEST.md`):
 

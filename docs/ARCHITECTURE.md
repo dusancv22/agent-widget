@@ -59,7 +59,7 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `src/desktop/preload.ts` | The few functions the page may call in the shell. |
 | `src/desktop/vscode.ts` | Bringing a VS Code chat tab to the front. |
 | `src/ui/drag.ts` | Moving the widget and setting its height by dragging. |
-| `src/ui/appearance.ts` | Each chat's character: a colour per project and a distinct shape per chat within a project. |
+| `src/ui/appearance.ts` | Each chat's character: a colour per project and a shape per chat, distinct within a project and repeated on screen only once all shapes are in use. |
 
 Project colours are assigned in the screen, not in the hub, and remembered in that screen's local storage. With one screen that is enough. Before the phone web app exists, the assignment should move into the hub so the phone and the desktop show the same colours. The assignment functions in `appearance.ts` are pure, so they can move as they are.
 

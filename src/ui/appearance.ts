@@ -7,9 +7,12 @@ import { hash } from './format';
  *
  * - **Colour is the project.** Every chat working in the same folder has the same colour,
  *   so chats that belong together are recognisable at a glance.
- * - **Shape is the chat.** Chats in the same project get different shapes where possible.
+ * - **Shape is the chat.** Chats in the same project get different shapes where possible,
+ *   and a shape is only repeated on screen once every shape is in use.
+ *
+ * New shapes go at the end, so the numbers of the existing ones keep their meaning.
  */
-export const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'prism'] as const;
+export const SHAPES = ['box', 'cylinder', 'cone', 'sphere', 'prism', 'pyramid', 'torus', 'capsule', 'dome', 'gem', 'wedge', 'frustum'] as const;
 export type Shape = (typeof SHAPES)[number];
 
 /**
@@ -69,9 +72,14 @@ export function assignProjectColours(previous: Record<string, number>, visibleKe
 }
 
 /**
- * Gives every chat a shape number, keeping the ones it already has. A chat prefers the
- * shape derived from its id, and moves on to the next free one when another chat of the
- * same project already has it. Chats that are gone are dropped from the result.
+ * Gives every chat a shape number, keeping the ones it already has. A new chat takes, in
+ * this order of importance:
+ * 1. a shape that no other chat of its project has, so a project's chats look different;
+ * 2. of those, the shape the fewest chats on screen have, so shapes only repeat once all
+ *    of them are in use;
+ * 3. of those, the first one counting on from the shape derived from its id, so the
+ *    choice varies from chat to chat instead of always filling the list from the start.
+ * Chats that are gone are dropped from the result.
  *
  * @param chats chats currently on screen, in a stable order, with their project key
  */
@@ -83,21 +91,25 @@ export function assignShapes(previous: ReadonlyMap<string, number>, chats: Array
   }
   for (const chat of chats) {
     if (next.has(chat.id)) continue;
-    const taken = new Set<number>();
+    const inProject = new Array<number>(shapeCount).fill(0);
+    const onScreen = new Array<number>(shapeCount).fill(0);
     for (const other of chats) {
       const shape = next.get(other.id);
-      if (other.key === chat.key && shape !== undefined) taken.add(shape);
+      if (shape === undefined || shape >= shapeCount) continue;
+      onScreen[shape] = (onScreen[shape] ?? 0) + 1;
+      if (other.key === chat.key) inProject[shape] = (inProject[shape] ?? 0) + 1;
     }
     const preferred = hash(chat.id) % shapeCount;
-    let shape = preferred;
-    for (let step = 0; step < shapeCount; step += 1) {
+    let best = preferred;
+    for (let step = 1; step < shapeCount; step += 1) {
       const candidate = (preferred + step) % shapeCount;
-      if (!taken.has(candidate)) {
-        shape = candidate;
-        break;
+      const projectUse = inProject[candidate] ?? 0;
+      const bestProjectUse = inProject[best] ?? 0;
+      if (projectUse < bestProjectUse || (projectUse === bestProjectUse && (onScreen[candidate] ?? 0) < (onScreen[best] ?? 0))) {
+        best = candidate;
       }
     }
-    next.set(chat.id, shape);
+    next.set(chat.id, best);
   }
   return next;
 }

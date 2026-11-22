@@ -88,10 +88,11 @@ Text is written in sentence case. There are no all-caps labels.
 
 ## The characters
 
-Each agent is one of five solids: box, cylinder, cone, sphere or prism.
+Each agent is one of twelve solids: box, cylinder, cone, sphere, prism, pyramid, torus, capsule, dome, gem, wedge or frustum.
 
 - **The colour says which project** the chat belongs to (see above).
-- **The shape tells the chats of one project apart.** Two chats in the same project get different solids, as long as the project has no more than five chats on screen.
+- **The shape tells the chats apart.** Two chats in the same project always get different solids (while the project has no more than twelve chats on screen). Beyond that, a new chat takes the solid that the fewest chats on screen have, so a solid only appears twice once all twelve are in use.
+- Every solid must read at 24 px, the size in the collapsed strip. Its eyes sit on the plain body colour: no edge of the lighter face may run through them.
 
 A chat keeps its shape and colour for as long as it is listed.
 

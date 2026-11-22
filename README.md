@@ -88,7 +88,7 @@ The widget never takes keyboard focus, so clicking it does not interrupt what yo
 
 Order in the list: blocked agents first (longest wait at the top), then newly finished agents (latest at the top), then everything else in the order it was started. Rows only move when an agent starts or stops needing you.
 
-**Colour is the project.** Every chat working in the same folder has the same colour, on its character and on the small square before the project name, so chats that belong together are easy to spot, also in the collapsed strip. Chats of the same project get different shapes. A project keeps its colour from day to day.
+**Colour is the project.** Every chat working in the same folder has the same colour, on its character and on the small square before the project name, so chats that belong together are easy to spot, also in the collapsed strip. Chats get different shapes, out of twelve solids: always within a project, and across the whole list until all twelve are in use. A project keeps its colour from day to day.
 
 ## Commands
 
