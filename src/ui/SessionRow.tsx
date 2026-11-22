@@ -71,6 +71,8 @@ export function stateClasses(base: string, session: AgentSession): string {
 export interface PromptActions {
   /** Whether answering prompts from screens is turned on. */
   enabled: boolean;
+  /** This page is a phone through the phone door: it cannot turn answering on, and may not allow every prompt. */
+  onPhone: boolean;
   /** Turns it on, for the prompts that come next. */
   enable: () => void;
   /** Sends Allow or Deny for the prompt the hub is holding. */
@@ -102,6 +104,8 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
   const couldBeHeld =
     canAnswerFromScreen(session.host) && (session.status === 'needs_permission' || (session.status === 'asking' && question !== undefined && isAnswerable(question)));
   const what = session.status === 'asking' ? 'questions' : 'prompts';
+  // A phone may only allow what it can see in full (the hub decides, see phoneMayAllow).
+  const phoneMayNotAllow = prompt.onPhone && permission?.phoneMayAllow === false;
 
   const send = async (decision: PromptDecision): Promise<void> => {
     setSending(decision);
@@ -109,7 +113,9 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
     const result = await prompt.answer(decision);
     if (result === 'ok') return;
     setSending(null);
-    setProblem(result === 'gone' ? `Already answered in ${host}.` : 'Could not reach the hub. Try again.');
+    if (result === 'gone') setProblem(`Already answered in ${host}.`);
+    else if (result === 'refused') setProblem('Decide this one at the computer.');
+    else setProblem('Could not reach the hub. Try again.');
   };
 
   if (heldQuestion) {
@@ -141,7 +147,7 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
         ))}
       {heldHere ? (
         <div className="ask__actions">
-          <button type="button" className="btn btn--signal" disabled={sending !== null} onClick={() => void send('allow')}>
+          <button type="button" className="btn btn--signal" disabled={sending !== null || phoneMayNotAllow} onClick={() => void send('allow')}>
             {sending === 'allow' ? 'Allowing…' : 'Allow'}
           </button>
           <button type="button" className="btn" disabled={sending !== null} onClick={() => void send('deny')}>
@@ -160,12 +166,18 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
       ) : (
         <p className="ask__more">Answer it in the {host}.</p>
       )}
+      {heldHere && phoneMayNotAllow && !problem && (
+        <p className="ask__hint">This one can only be allowed at the computer, because the phone cannot show all of it (a file edit, a long command or a tool call). You can deny it here.</p>
+      )}
       {problem && (
         <p className="ask__problem" role="status">
           {problem}
         </p>
       )}
-      {couldBeHeld && !heldHere && !prompt.enabled && (
+      {couldBeHeld && !heldHere && !prompt.enabled && prompt.onPhone && (
+        <p className="ask__hint">Answering from screens is off. Turn it on in the widget on your computer.</p>
+      )}
+      {couldBeHeld && !heldHere && !prompt.enabled && !prompt.onPhone && (
         <p className="ask__hint">
           To answer {what} here,{' '}
           <button type="button" className="linkbtn" onClick={prompt.enable}>

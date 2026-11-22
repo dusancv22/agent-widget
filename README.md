@@ -64,7 +64,7 @@ To have it start when you sign in to Windows, right-click the tray icon and tick
   - A permission prompt shows **Allow** and **Deny**.
   - A question shows every question Claude asked, with its options. With one question and a single choice, clicking an option sends it. Otherwise pick an answer for each question, then click **Send answers**. **Type your own answer** opens a text box: the widget takes keyboard focus only while you type there, and gives it back when you send, press Escape or click elsewhere.
   - Plan approvals and terminal sessions are still answered in the chat.
-- **Plan usage:** the strip at the bottom shows how much of your Claude and Codex plan limits is used, and when each one starts over. A bar turns coral close to the limit. Claude's numbers are the ones `/usage` shows, read every 3 minutes with your Claude login. The token is only sent to Anthropic, never logged or stored. When that is not possible, the Claude app's own record is used. Codex's numbers come from its session files and are as of your last Codex task. The gauge button in the header hides the strip.
+- **Plan usage:** the strip at the bottom shows how much of your Claude and Codex plan limits is used, and when each one starts over. A bar turns coral close to the limit. Claude's numbers are the ones `/usage` shows, read every 3 minutes with your Claude login. The token is only sent to Anthropic, never logged or stored. When that is not possible, the Claude app's own record is used. Codex's numbers come from its session files and are as of your last Codex task. The small arrow in its corner folds it into one line with each provider's fullest limit. Click that line to open it again.
 - **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
 - **See details:** click a row. The back arrow returns to the list.
 - **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.
@@ -90,6 +90,20 @@ The widget never takes keyboard focus, so clicking it does not interrupt what yo
 Order in the list: blocked agents first (longest wait at the top), then newly finished agents (latest at the top), then everything else in the order it was started. Rows only move when an agent starts or stops needing you.
 
 **Colour is the project.** Every chat working in the same folder has the same colour, on its character and on the small square before the project name, so chats that belong together are easy to spot, also in the collapsed strip. Chats get different shapes, out of twelve solids: always within a project, and across the whole list until all twelve are in use. A project keeps its colour from day to day.
+
+## From your phone
+
+Open **https://agents.howtorhino.com** on your phone. Cloudflare asks for your email and sends you a code. Only `dusan@howtorhino.com` is let in, and you stay signed in for a week. The first time, pair the phone: tap **Ask the computer for a code**, and type the code the widget on your computer shows. After that you see the same list as on the computer, and can answer prompts and questions. Short commands and reads can be allowed from the phone; file edits and long commands are allowed at the computer, but can be denied from the phone. Answering can be switched off from the phone, but only switched on at the computer.
+
+It works while the computer is on and the widget (or the hub) is running: the hub runs the tunnel. `npm run devices` lists paired phones, and `npm run devices:forget` unpairs all of them. `~/.agent-widget/remote.log` records everything done from a phone.
+
+How it is set up, in case it has to be done again:
+
+1. **Cloudflare Access.** A self-hosted application for `agents.howtorhino.com`, with its own policy that includes only the owner's email, the one-time-PIN login, a one-week session, and HTTP-only plus binding cookies. Its audience (AUD) tag and the team domain (`howtorhino.cloudflareaccess.com`) go into the hub's settings.
+2. **The tunnel.** `cloudflared tunnel create agent-widget`, a config file `~/.cloudflared/agent-widget.yml` whose only service is `http://127.0.0.1:47616`, and a DNS record for `agents.howtorhino.com` pointing at `<tunnel id>.cfargotunnel.com`. Always pass `--config` with that file, because the default `config.yml` belongs to the website's `wspaytest` tunnel.
+3. **The hub.** `node dist/hub/cli.js remote-setup --hostname agents.howtorhino.com --team howtorhino --aud <AUD tag> --email dusan@howtorhino.com --tunnel-config C:\Users\Dusan\.cloudflared\agent-widget.yml`, then restart the hub (`npm run hub:stop`). `node dist/hub/cli.js remote-off` turns the phone door and the tunnel off again.
+
+The design and its security checks are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ("The phone door").
 
 ## Commands
 

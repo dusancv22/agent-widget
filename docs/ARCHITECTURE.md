@@ -52,6 +52,11 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `usage/monitor.ts` | `UsageMonitor`: keeps the plan usage of Claude and Codex and announces changes. |
 | `usage/claude.ts` | Claude plan usage: the usage endpoint behind `/usage`, with the Claude app's own record as the fallback. |
 | `usage/codex.ts` | Codex plan usage, from the `rate_limits` in its session files. |
+| `remote/door.ts` | `RemoteDoor`: the phone door, a second listener that only the Cloudflare Tunnel connects to. |
+| `remote/access.ts` | Checks Cloudflare Access's signed login token against the team's public keys. |
+| `remote/devices.ts` | `DeviceRegistry`: paired phones and phones asking to pair. |
+| `remote/config.ts` | The phone door's settings (`~/.agent-widget/remote.json`). |
+| `remote/tunnel.ts` | `TunnelRunner`: runs the Cloudflare Tunnel as a child of the hub while the door is open. |
 
 ### Screens
 
@@ -199,7 +204,7 @@ The widget shows how much of each subscription's limits is used, and when each w
 - **The token.** The hub only reads it. It never refreshes it, because a refresh replaces the refresh token and could sign Claude Code out. A token that has expired, or expires within a minute, is not used: the hub waits for Claude Code to renew it. The token goes to that one address over HTTPS and is never logged, stored or sent to a screen.
 - **Fallback.** Without a usable token, or when the endpoint fails, the hub reads the Claude app's record, `%APPDATA%\Claude\plan-usage-history.json`, if it is newer than the last endpoint answer. It holds samples with the five-hour and seven-day percentages and no reset times. Otherwise the last numbers stay, with their time. After "too many requests" the hub skips four rounds.
 - **Codex.** Every minute the hub looks at the end of the five most recently changed session files for the newest `token_count` line. Its `rate_limits` carry the five-hour (`primary`) and weekly (`secondary`) windows, their reset times and the plan. Files that have not changed are not read again. The numbers are as of the last Codex reply.
-- **On screen.** A strip at the bottom of the panel shows one line per limit: a bar, the share used and the reset ("in 2 h 14 min", or the weekday and time when it is a day or more away). A window whose reset time has passed since the numbers were taken shows 0% and "started over". Old numbers get a note ("as of the last task, 6 days ago"). The gauge button in the header hides the strip.
+- **On screen.** A strip at the bottom of the panel shows one line per limit: a bar, the share used and the reset ("in 2 h 14 min", or the weekday and time when it is a day or more away). A window whose reset time has passed since the numbers were taken shows 0% and "started over". Old numbers get a note ("as of the last task, 6 days ago"). The chevron in its corner folds it into one line that shows each provider's fullest limit; clicking that line opens it again. The header has no button for it, because with both status chips there is no room.
 
 ### Surviving a restart
 
@@ -227,13 +232,16 @@ The server listens on `127.0.0.1:47615` only.
 | `POST /hooks/claude` | Token | Receives one Claude Code hook event. Always answers `200` with an empty body. |
 | `GET /api/state` | Token | The current list of sessions, the settings and the plan usage. |
 | `GET /api/events` | Token | Live stream (Server-Sent Events): a `snapshot`, then `session` and `removed` messages. |
-| `GET /api/stats` | Token | Counters: hooks received, by event, connected screens. |
+| `GET /api/stats` | Token, computer only | Counters: hooks received, by event, connected screens. |
 | `POST /api/sessions/:id/dismiss` | Token | Hides a session. |
 | `POST /api/sessions/:id/seen` | Token | Records that the user has looked at a finished session. |
 | `POST /api/sessions/:id/permission` | Token | Answers a held prompt: `{ "requestId": "...", "decision": "allow" \| "deny" }`. 200 when the answer was sent, 409 when the prompt was already settled. |
 | `POST /api/sessions/:id/question` | Token | Answers a held question: `{ "requestId": "...", "answers": [{ "choices": [1] }, { "choices": [0, 2], "text": "..." }] }`, one entry per question, options by position. 200 when sent, 400 when the answers do not fit the question (it stays open), 409 when it was already settled. |
 | `GET /api/settings`, `POST /api/settings` | Token | Reads or changes the settings, such as `{ "answerPrompts": true }`. Screens are told about a change on the event stream. |
-| `POST /api/shutdown` | Token | Stops the hub. |
+| `POST /api/shutdown` | Token, computer only | Stops the hub. |
+| `GET /api/pair/status` | Token, or the phone door | `{ "paired": true }` on the computer. Through the phone door, whether this phone is paired or its request is waiting. |
+| `POST /api/pairing/:id/approve`, `…/refuse` | Token, computer only | Approves or refuses a phone that asked to pair. |
+| `GET /api/devices`, `POST /api/devices/forget-all` | Token, computer only | Lists paired phones, or unpairs all of them. |
 | `GET /` and other paths | None | The built UI files from `dist/ui`. |
 
 Updates to one session are sent to screens at most once every 100 ms, so a burst of tool calls becomes one message.
@@ -261,7 +269,29 @@ The hub handles sensitive data (shell commands and their output) and, in a later
 
 The token is stored in plain text in two files in the user's profile: `~/.agent-widget/config.json` and, inside the hook entries, `~/.claude/settings.json`. Anything running as the same Windows user can read both. That is accepted: such a program could already read the transcripts directly. To replace the token, delete `config.json`, start the hub and run `npm run hooks:install`.
 
-Opening the hub to a phone changes this picture and needs its own design (a real login in front of the hub, a paired device, an audit log, and no way to switch an agent to bypass-permissions remotely). That work is planned in [PLANNING.md](../PLANNING.md) and must not be done by simply exposing the current port.
+The phone does not use this port. It comes through the phone door, described next, which has its own checks. The hub's own port must never be exposed.
+
+### The phone door
+
+A second listener, `RemoteDoor` in `src/hub/remote/door.ts`, on 127.0.0.1:47616. It opens only when `~/.agent-widget/remote.json` is enabled and every value in it is valid (`npm run remote:setup`). Otherwise the hub opens no second port at all. A Cloudflare Tunnel on this computer forwards the public address to it, so no port is opened to the internet. Cloudflare Access puts a login (for example a Google account) in front, and adds a signed token to every request that passes.
+
+Every request through the door must pass, in this order:
+
+1. **The address.** The `Host` must be exactly the configured public hostname.
+2. **The login, checked rather than trusted.** The `Cf-Access-Jwt-Assertion` token must be RS256-signed by one of the team's keys from `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`, for this application's audience tag, from this team, unexpired, and carry an email. Keys are fetched again every hour, or when a token names a key not seen yet (at most once a minute).
+3. **An account on the hub's own list** (`allowedEmails` in `remote.json`). A too-wide Access policy, such as any Google account or a one-time code sent to any address, still lets nobody else in. Without a list the door stays closed.
+4. **For changes,** the page's own origin (`https://<hostname>`), and at most 60 a minute per account.
+5. **A paired phone**, for everything but the page's files and pairing itself. Its device key comes in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, this host only). The hub keeps only the key's SHA-256, ties it to the account the phone signed in with, renews the cookie whenever the page loads, and forgets a phone unused for 180 days.
+
+A paired phone can then reach only a short list: the state and its live updates, switching answering off (never on), answering a prompt or a question, and dismissing or marking a chat as seen. A phone may only allow a prompt it could see in full: a short command or a read whose summary was not cut short, and nothing that touches Claude Code's settings (`phoneMayAllow` in `claude/permissions.ts`). File edits, long commands and tool calls show "decide this one at the computer" on the phone, and the hub refuses an Allow for them. A phone can always deny.
+
+A phone's live stream lasts at most 15 minutes, or until its login token expires, and then reconnects through every check again. A phone keeps at most four streams. Unpairing closes its streams at once. Hook events, statistics, stopping the hub, the paired-phone list and approving phones are not reachable, and the hub refuses them for the door a second time (`Scope` in `server.ts`). Phones asking to pair are only shown to screens on the computer. Nothing anywhere can switch an agent into a mode that skips permissions.
+
+**Pairing.** On the phone, "Ask the computer for a code" makes a request with a six-digit code and a secret. The secret goes to the phone in a short-lived cookie. The code is shown only in the widget on the computer, and the user types it on the phone. The right code (three tries) with the secret pairs the phone, which gets its device key once. Only someone who can see the computer's screen can finish, so a stolen login is not enough. There is no Approve button to click by mistake: the widget's banner is neutral, not marigold, and offers only Refuse. Requests expire after five minutes, each account has at most one waiting (a new one replaces it) and ten an hour.
+
+**The tunnel.** When `remote.json` names a `tunnelConfig`, the hub starts `cloudflared --no-autoupdate --config <file> tunnel run` itself once the door is open. It restarts the tunnel when it stops, waiting 5 s, 15 s, 1 min, then 5 min after repeated failures. It stops the tunnel with the hub, and on start it stops a `cloudflared` left behind by a crashed hub (`cloudflared.pid`, checked by process name). The tunnel is useful only while the hub runs, so it is not a Windows service and needs no administrator rights. Its config file names only the phone door (`http://127.0.0.1:47616`) as the service, and a catch-all `http_status:404`. Connection news and errors go to the hub log, at most 20 lines an hour. The `--config` argument is always given, because `cloudflared` otherwise reads `~/.cloudflared/config.yml`, which on this computer belongs to another project's tunnel.
+
+**Record.** Every change through the door, every pairing step and every refused request from a signed-in account (at most once a minute per reason) is written to `~/.agent-widget/remote.log`. Each line has the time, the account, the phone with the start of its id, the action with its decision (allow or deny, answering off), and the result. The content of an answer is never written. `npm run devices` lists paired phones, and `npm run devices:forget` unpairs all of them, also while the hub is stopped.
 
 ## The desktop shell
 

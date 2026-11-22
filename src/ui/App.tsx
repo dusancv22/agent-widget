@@ -9,6 +9,7 @@ import { type PromptActions, SessionRow } from './SessionRow';
 import { Solid } from './Solid';
 import { playAttention, playDone } from './sounds';
 import { UsageStrip } from './UsageStrip';
+import { PairScreen, PairingBanner, usePairState } from './Pairing';
 
 /** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
 const STAGE_PADDING = 12;
@@ -18,8 +19,18 @@ function summary(sessions: AgentSession[]): string {
   return sessions.length === 1 ? '1 agent' : `${sessions.length} agents`;
 }
 
+/**
+ * The page. A phone that reached the hub through the phone door but is not paired yet sees the
+ * pairing screen instead. Screens on the computer go straight to the widget.
+ */
+export function App(): ReactElement | null {
+  const pair = usePairState();
+  if (pair === 'checking') return null;
+  return pair === 'unpaired' ? <PairScreen /> : <Widget />;
+}
+
 /** The whole widget: a header, then either the list of agents or one agent's details. */
-export function App(): ReactElement {
+function Widget(): ReactElement {
   // `?open=<session id>` starts on that agent's details and `?view=strip` starts collapsed.
   // Used for screenshots today, and for links from notifications later.
   const query = useRef(new URLSearchParams(window.location.search)).current;
@@ -88,6 +99,7 @@ export function App(): ReactElement {
   };
   const promptFor = (session: AgentSession): PromptActions => ({
     enabled: hub.settings.answerPrompts,
+    onPhone: hub.screen === 'phone',
     enable: () => hub.setAnswerPrompts(true),
     answer: (decision) => hub.answer(session.id, session.permission?.requestId ?? '', decision),
     answerQuestion: (replies) => hub.answerQuestion(session.id, session.question?.requestId ?? '', replies),
@@ -152,18 +164,6 @@ export function App(): ReactElement {
             >
               <Icon name={soundOn ? 'soundOn' : 'soundOff'} />
             </button>
-            {hub.usage.length > 0 && (
-              <button
-                type="button"
-                className="tool"
-                onClick={() => setUsageOn(!usageOn)}
-                title={usageOn ? 'Hide plan usage' : 'Show plan usage'}
-                aria-label={usageOn ? 'Hide plan usage' : 'Show plan usage'}
-                aria-pressed={usageOn}
-              >
-                <Icon name="gauge" />
-              </button>
-            )}
             <button type="button" className="tool tool--collapse" onClick={() => collapse(true)} title="Shrink to a strip" aria-label="Shrink to a strip">
               <Icon name="collapse" />
             </button>
@@ -177,6 +177,7 @@ export function App(): ReactElement {
 
         <div className="panel__body">
           {!hub.connected && <p className="notice">Lost contact with the hub. Reconnecting.</p>}
+          <PairingBanner pairing={hub.pairing} refuse={hub.refusePairing} />
 
           {selected ? (
             <SessionDetail
@@ -210,7 +211,7 @@ export function App(): ReactElement {
           )}
         </div>
 
-        {usageOn && <UsageStrip usage={hub.usage} now={now} />}
+        <UsageStrip usage={hub.usage} now={now} expanded={usageOn} onToggle={() => setUsageOn(!usageOn)} />
 
         {inDesktop && (
           <div

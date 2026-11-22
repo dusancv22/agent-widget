@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type AgentSession, type HubEvent, type HubSettings, type PromptDecision, type ProviderUsage, type QuestionReply, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
+import { type AgentSession, type HubEvent, type HubSettings, type PendingPairing, type PromptDecision, type ProviderUsage, type QuestionReply, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
 
 /**
  * Result of answering a held prompt or question: sent, already settled elsewhere, answers
  * that do not fit the question (it stays open), or failed to send.
  */
-export type AnswerResult = 'ok' | 'gone' | 'invalid' | 'error';
+export type AnswerResult = 'ok' | 'gone' | 'invalid' | 'refused' | 'error';
 
 /** A status change the UI may want to react to, for example with a sound. */
 export interface Transition {
@@ -26,6 +26,12 @@ export interface HubView {
   settings: HubSettings;
   /** Plan usage of Claude and Codex, for the providers whose numbers are known. */
   usage: ProviderUsage[];
+  /** Phones asking to be paired. Only screens on the computer receive these. */
+  pairing: PendingPairing[];
+  /** Refuses a phone's pairing request. A phone pairs by typing the code, so there is nothing to approve. */
+  refusePairing: (id: string) => Promise<void>;
+  /** Whether this page runs on the computer or on a phone through the phone door. */
+  screen: 'computer' | 'phone';
   /** Answers a permission prompt the hub is holding. */
   answer: (sessionId: string, requestId: string, decision: PromptDecision) => Promise<AnswerResult>;
   /** Answers a question the hub is holding: one reply per question, in order. */
@@ -47,6 +53,8 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
   const [connected, setConnected] = useState(false);
   const [settings, setSettings] = useState<HubSettings>({ answerPrompts: false });
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
+  const [pairing, setPairing] = useState<PendingPairing[]>([]);
+  const [screen, setScreen] = useState<'computer' | 'phone'>('computer');
   const statuses = useRef(new Map<string, SessionStatus>());
   const notify = useRef(onTransition);
   notify.current = onTransition;
@@ -62,10 +70,14 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
         setSessions(new Map(event.state.sessions.map((s) => [s.id, s])));
         if (event.state.settings) setSettings(event.state.settings);
         setUsage(Array.isArray(event.state.usage) ? event.state.usage : []);
+        setPairing(Array.isArray(event.state.pairing) ? event.state.pairing : []);
+        setScreen(event.state.screen === 'phone' ? 'phone' : 'computer');
       } else if (event.type === 'settings') {
         setSettings(event.settings);
       } else if (event.type === 'usage') {
         setUsage(Array.isArray(event.usage) ? event.usage : []);
+      } else if (event.type === 'pairing') {
+        setPairing(Array.isArray(event.pairing) ? event.pairing : []);
       } else if (event.type === 'session') {
         const { session } = event;
         const from = statuses.current.get(session.id);
@@ -137,6 +149,7 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
         body: JSON.stringify({ requestId, decision }),
       });
       if (response.ok) return 'ok';
+      if (response.status === 403) return 'refused';
       return response.status === 409 ? 'gone' : 'error';
     } catch {
       return 'error';
@@ -158,12 +171,16 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
     }
   }, []);
 
+  const refusePairing = useCallback(async (id: string): Promise<void> => {
+    await fetch(`/api/pairing/${encodeURIComponent(id)}/refuse`, { method: 'POST' }).catch(() => undefined);
+  }, []);
+
   const setAnswerPrompts = useCallback((on: boolean) => {
     setSettings((prev) => ({ ...prev, answerPrompts: on }));
     void fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerPrompts: on }) }).catch(() => undefined);
   }, []);
 
-  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, usage, answer, answerQuestion, setAnswerPrompts };
+  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, usage, pairing, refusePairing, screen, answer, answerQuestion, setAnswerPrompts };
 }
 
 /**

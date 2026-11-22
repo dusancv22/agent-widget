@@ -16,6 +16,30 @@ export const MAX_HOLD_MS = 25 * 60 * 1000;
 /** A plan approval needs the plan shown and has mode choices. It is answered in the chat for now. */
 const NOT_ANSWERABLE_HERE = new Set(['ExitPlanMode']);
 
+/**
+ * Tools a phone may allow, when their whole input fits in the summary it was shown. Anything
+ * else (file edits, MCP calls, starting agents, …) is decided at the computer, where the chat
+ * shows the full request. A phone can always deny.
+ */
+const PHONE_MAY_ALLOW = new Set(['Bash', 'PowerShell', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch']);
+/** Requests that touch Claude Code's own settings or permissions are never allowed from a phone. */
+const NEVER_FROM_PHONE = /(\.claude[\\/]+settings|bypassPermissions|dangerously-skip-permissions|defaultMode)/i;
+
+/**
+ * Whether a phone may allow this prompt: an allowed tool, a summary that shows the whole request
+ * (not cut short with "…"), and nothing about Claude Code's settings. Pure.
+ */
+export function phoneMayAllow(toolName: string, input: unknown, summary: string): boolean {
+  if (!PHONE_MAY_ALLOW.has(toolName) || summary.endsWith('…')) return false;
+  let text: string;
+  try {
+    text = JSON.stringify(input ?? null);
+  } catch {
+    return false;
+  }
+  return !NEVER_FROM_PHONE.test(text);
+}
+
 /** Limits on an answer from a screen. */
 const MAX_CHOICES = 16;
 const MAX_TYPED_CHARS = 2000;
@@ -30,6 +54,8 @@ interface Held {
   timer: NodeJS.Timeout;
   /** For a question: the tool input exactly as Claude Code sent it, echoed back with the answers. */
   input?: unknown;
+  /** For a permission prompt: whether a phone may allow it (see phoneMayAllow). */
+  phoneMayAllow: boolean;
 }
 
 /**
@@ -148,12 +174,13 @@ export class PermissionDesk {
       const permission = session?.permission;
       if (!permission || permission.key !== key || permission.answeredWith) return false;
     }
+    const mayAllow = kind === 'permission' && phoneMayAllow(toolName, payload.tool_input, session?.permission?.summary ?? '');
 
     this.release(sessionId);
     const requestId = crypto.randomUUID();
     const timer = setTimeout(() => this.release(sessionId, requestId), this.maxHoldMs);
     timer.unref();
-    const entry: Held = { kind, requestId, sessionId, res, timer, input: kind === 'question' ? payload.tool_input : undefined };
+    const entry: Held = { kind, requestId, sessionId, res, timer, input: kind === 'question' ? payload.tool_input : undefined, phoneMayAllow: mayAllow };
     this.held.set(sessionId, entry);
     // Claude Code closes the call when the session ends or the hook times out.
     res.on('close', () => {
@@ -161,20 +188,24 @@ export class PermissionDesk {
     });
     this.store.mutate(sessionId, (prev) => {
       if (kind === 'question') return prev?.question ? { ...prev, question: { ...prev.question, requestId } } : undefined;
-      return prev?.permission ? { ...prev, permission: { ...prev.permission, requestId } } : undefined;
+      return prev?.permission ? { ...prev, permission: { ...prev.permission, requestId, phoneMayAllow: mayAllow } } : undefined;
     });
     return true;
   }
 
   /**
    * Sends the user's Allow or Deny back to Claude Code.
-   * @returns 'ok', or 'gone' when the prompt was already answered, replaced or closed
+   * @param from 'remote' for an answer from a phone, which may only allow what phoneMayAllow permits
+   * @returns 'ok'; 'gone' when the prompt was already answered, replaced or closed; or 'refused'
+   *   when a phone tried to allow something it may not, in which case the prompt stays held
    */
-  answer(sessionId: string, requestId: string, decision: PromptDecision): 'ok' | 'gone' {
+  answer(sessionId: string, requestId: string, decision: PromptDecision, from: 'local' | 'remote' = 'local'): 'ok' | 'gone' | 'refused' {
+    const current = this.held.get(sessionId);
+    if (from === 'remote' && decision === 'allow' && current?.kind === 'permission' && current.requestId === requestId && !current.phoneMayAllow) return 'refused';
     const entry = this.take(sessionId, requestId, 'permission');
     if (!entry) return 'gone';
     this.reply(entry, decision === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: 'The user denied this in Agent Widget.' });
-    this.log(`answered a permission prompt from a screen: ${decision}`);
+    this.log(`answered a permission prompt from ${from === 'remote' ? 'a phone' : 'a screen'}: ${decision}`);
 
     this.store.mutate(sessionId, (prev) => {
       if (!prev?.permission || prev.permission.requestId !== requestId) return undefined;

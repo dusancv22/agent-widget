@@ -4,7 +4,7 @@ An always-on-top Windows widget that shows what AI coding agents (Claude Code, C
 
 ## Layout
 
-- `src/hub/`: background Node process that owns all state (HTTP server, session store, provider adapters, hook installer, plan usage, CLI)
+- `src/hub/`: background Node process that owns all state (HTTP server, session store, provider adapters, hook installer, plan usage, phone door, CLI)
 - `src/ui/`: React web UI, served by the hub from `dist/ui`
 - `src/desktop/`: Electron shell (window, tray, opening VS Code)
 - `src/shared/types.ts`: types used by both the hub and the UI. No Node or browser imports here.
@@ -22,6 +22,9 @@ npm run hub:stop    # stop the hub (a running widget restarts it within 15 s)
 npm run demo        # add four made-up agents; `npm run demo -- clear` removes them
 npm run shortcut    # desktop shortcut with the app icon (`-- --start-menu` adds a Start menu one)
 npm run icons       # render assets/icon.ico and the tray images from the two SVGs in assets/
+npm run phone       # a live, clickable phone-sized window of the page (needs a running hub)
+npm run remote:status   # the phone door's settings; remote:setup and remote:off change them
+npm run devices     # paired phones; devices:forget unpairs all of them
 ```
 
 After changing hub code: `npm run build:node`, then `npm run hub:stop`. The running widget starts the new build. After changing UI code: `npm run build:ui`. The widget page needs a reload, which means restarting the widget from its tray menu.
@@ -36,7 +39,7 @@ To see the page as a phone shows it: `node scripts/phone-preview.mjs out.png [qu
 2. **The hook installer edits the user's global Claude Code settings.** It must only add and remove its own entries, always back up first, refuse invalid JSON, and write atomically. Any change to `src/hub/claude/hooks-installer.ts` needs its tests updated and passing. Preview against a copy with `AGENT_WIDGET_CLAUDE_SETTINGS`.
 3. **Screens get data only from the hub's API.** Do not read transcripts or session files from the Electron shell or the UI.
 4. **Everything from outside is untrusted input**: hook payloads, Codex session lines, IPC messages from the page. Keep the defensive parsing.
-5. **Never expose the hub beyond the loopback address** as a shortcut for phone access. That phase has its own security design.
+5. **Never expose the hub beyond the loopback address** as a shortcut for phone access. The phone reaches the hub only through the phone door (`src/hub/remote/`), and only after its login check and pairing. Any route the phone door lets through must be on its short list in `door.ts`, and the hub refuses computer-only routes for the door a second time (`Scope` in `server.ts`). A phone may only allow what it could see in full (`phoneMayAllow`), can switch answering off but not on, and pairs only by typing the code shown on the computer. See `docs/ARCHITECTURE.md`, "The phone door".
 6. **Each status colour has one meaning in the UI**: marigold is "blocked on you", mint is "finished, your turn", blue is "working". Only agents in the first two states change position. Character colour means the project (`src/ui/appearance.ts`), and no project colour may resemble a status colour. See `docs/DESIGN.md`.
 7. **A permission prompt belongs to one tool call.** Do not clear `permission` or `question` on unrelated events. The rules and their reasons are in `docs/ARCHITECTURE.md` under "The session model", and `tests/status-rules.test.ts` holds them in place.
 8. **The Claude login token is only read.** `src/hub/usage/claude.ts` reads it from Claude Code's credentials file and sends it to the usage endpoint, nowhere else. Never refresh it (a refresh replaces the refresh token and could sign Claude Code out), and keep it out of every log line, error message, file and API response.
@@ -55,6 +58,8 @@ To see the page as a phone shows it: `node scripts/phone-preview.mjs out.png [qu
 - Do not type the byte-order-mark character, or its escape sequence, into source or commands. It gets converted into the invisible character. Use `String.fromCharCode(0xfeff)` or compare char codes, as the hook installer does.
 - To test the widget without a person: `scripts/screenshot.mjs` for looks, and real mouse input through the Windows API for behaviour (find the window titled "Agent Widget", then `SetCursorPos` and `mouse_event`). Both were used for the checks in `docs/PROOF-TEST.md`.
 - Codex's session-file format is not a published contract. Keep the reducer tolerant of missing fields.
+- `cloudflared` without `--config` reads `~/.cloudflared/config.yml`, which on the owner's computer belongs to the website's `wspaytest` tunnel. A `tunnel route dns` without `--config` once attached `agents.howtorhino.com` to that tunnel. For the widget's tunnel, always pass `--config C:\Users\Dusan\.cloudflared\agent-widget.yml`, as `src/hub/remote/tunnel.ts` does. Never change `config.yml` or the `wspaytest` tunnel.
+- Windows PowerShell 5.1 swallows the `--` in `npm run <script> -- --flag`, so the flags never reach the script. Call `node dist/hub/cli.js …` directly, or use Bash.
 
 ## Conventions
 

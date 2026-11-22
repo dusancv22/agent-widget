@@ -9,7 +9,36 @@ import { CLAUDE_HOOK_PATH, HOOK_EVENTS } from './claude/hooks-installer';
 import { TOKEN_COOKIE, TOKEN_HEADER, type HubConfig, hubProof } from './config';
 import { DEFAULT_SETTINGS, type SettingsStore } from './settings';
 import type { SessionStore } from './store';
+import type { DeviceRegistry } from './remote/devices';
 import type { UsageMonitor } from './usage/monitor';
+
+/**
+ * Who a request comes from: a screen on this computer (the widget, with the hub's token), or a
+ * paired phone through the phone door (src/hub/remote/door.ts), which has already checked the
+ * phone's login and pairing. Some routes and some events are for screens on the computer only.
+ */
+export type Scope = 'local' | 'remote';
+
+/** What the phone door tells the hub about a request it let through. */
+export interface ScreenContext {
+  /** The paired phone making the request. */
+  deviceId?: string;
+  /** When the phone's login token expires. A live stream is closed by then, so it signs in again. */
+  validUntil?: number;
+  /** Adds a word to the phone door's record of this request, such as the decision taken. */
+  note?: (text: string) => void;
+}
+
+/** A phone's live stream is closed after this long at most; it reconnects and is checked again. */
+const REMOTE_STREAM_MAX_MS = 15 * 60 * 1000;
+/** A phone may have this many live streams; opening another closes its oldest. */
+const REMOTE_STREAMS_PER_DEVICE = 4;
+
+interface StreamInfo {
+  scope: Scope;
+  deviceId?: string;
+  timer?: NodeJS.Timeout;
+}
 
 /** Largest hook body the hub will parse. Tool results can carry whole files. */
 const MAX_HOOK_BODY = 16 * 1024 * 1024;
@@ -67,6 +96,8 @@ export interface HubServerOptions {
   settings?: SettingsStore;
   /** Plan usage of Claude and Codex. Without it, screens get an empty list. */
   usage?: UsageMonitor;
+  /** Paired phones and phones asking to pair. Without it, there is nothing to approve. */
+  devices?: DeviceRegistry;
 }
 
 /** Counters that show whether events are arriving. Read by `hub:status` and the proof test. */
@@ -90,7 +121,8 @@ export interface HubStats {
 export class HubServer {
   readonly stats: HubStats;
   private readonly server: http.Server;
-  private readonly streams = new Set<http.ServerResponse>();
+  /** Open event streams, whether each belongs to a screen on the computer or a phone, and which phone. */
+  private readonly streams = new Map<http.ServerResponse, StreamInfo>();
   private readonly pending = new Map<string, NodeJS.Timeout>();
   private heartbeat?: NodeJS.Timeout;
 
@@ -109,6 +141,10 @@ export class HubServer {
     options.store.on('removed', (id) => this.broadcast({ type: 'removed', id }));
     options.settings?.on('change', (settings) => this.broadcast({ type: 'settings', settings }));
     options.usage?.on('change', (usage) => this.broadcast({ type: 'usage', usage }));
+    // Phones asking to pair are shown on the computer only: approving one is never done remotely.
+    options.devices?.on('pairing', (pairing) => this.broadcast({ type: 'pairing', pairing }, 'local'));
+    // An unpaired phone loses its live streams at once, not when they next reconnect.
+    options.devices?.on('revoked', (ids) => this.closeRemoteStreams(ids));
   }
 
   /** Starts listening on 127.0.0.1. Rejects when the port is taken. */
@@ -118,7 +154,7 @@ export class HubServer {
       this.server.listen(this.options.config.port, '127.0.0.1', () => {
         this.server.off('error', reject);
         this.heartbeat = setInterval(() => {
-          for (const stream of this.streams) this.writeTo(stream, ': keep-alive\n\n');
+          for (const stream of this.streams.keys()) this.writeTo(stream, ': keep-alive\n\n');
         }, HEARTBEAT_MS);
         this.heartbeat.unref();
         resolve();
@@ -136,7 +172,10 @@ export class HubServer {
     if (this.heartbeat) clearInterval(this.heartbeat);
     for (const timer of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
-    for (const stream of this.streams) stream.end();
+    for (const [stream, info] of this.streams) {
+      if (info.timer) clearTimeout(info.timer);
+      stream.end();
+    }
     this.streams.clear();
     return new Promise((resolve) => {
       this.server.close(() => resolve());
@@ -185,10 +224,20 @@ export class HubServer {
       if (!this.authorised(req)) return send(res, 401, { error: 'bad token' });
       // State-changing calls from a browser must come from our own page.
       if (method !== 'GET' && !this.sameOrigin(req)) return send(res, 403, { error: 'cross-origin request refused' });
-      await this.handleApi(method, pathname, req, res);
+    }
+    await this.handleScreen(method, pathname, req, res, 'local');
+  }
+
+  /**
+   * Answers a request from a screen whose caller is already known to be allowed: the API, the
+   * event stream and the UI's files. The phone door calls this after its own checks, with
+   * scope 'remote', and routes meant for the computer alone answer "not found" then.
+   */
+  async handleScreen(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse, scope: Scope, context: ScreenContext = {}): Promise<void> {
+    if (pathname.startsWith('/api/')) {
+      await this.handleApi(method, pathname, req, res, scope, context);
       return;
     }
-
     if (method === 'GET') {
       this.serveStatic(pathname, res);
       return;
@@ -240,15 +289,20 @@ export class HubServer {
     if (!held) answerEmpty(res);
   }
 
-  private async handleApi(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  private async handleApi(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse, scope: Scope, context: ScreenContext): Promise<void> {
     if (method === 'GET' && pathname === '/api/state') {
-      return send(res, 200, this.state());
-    }
-    if (method === 'GET' && pathname === '/api/stats') {
-      return send(res, 200, { ...this.stats, screens: this.streams.size, sessions: this.options.store.visible().length });
+      return send(res, 200, this.state(scope));
     }
     if (method === 'GET' && pathname === '/api/events') {
-      return this.openStream(res);
+      return this.openStream(res, scope, context);
+    }
+    if (method === 'GET' && pathname === '/api/pair/status' && scope === 'local') {
+      // A screen on the computer needs no pairing. The phone door answers this route itself.
+      return send(res, 200, { paired: true });
+    }
+    if (scope === 'local') {
+      const handled = await this.handleLocalOnly(method, pathname, res);
+      if (handled) return;
     }
     const action = /^\/api\/sessions\/([^/]+)\/(dismiss|seen)$/.exec(pathname);
     if (method === 'POST' && action) {
@@ -267,6 +321,10 @@ export class HubServer {
       if (!this.options.settings) return send(res, 409, { error: 'settings cannot be changed' });
       const patch = await readJson(req);
       if (patch === undefined) return send(res, 400, { error: 'expected a JSON object' });
+      // From a phone, answering can be switched off but not on: whether prompts can be approved
+      // away from the computer is decided at the computer.
+      if (scope === 'remote' && patch.answerPrompts === true) return send(res, 403, { error: 'Answering from screens can only be turned on at the computer.' });
+      if (typeof patch.answerPrompts === 'boolean') context.note?.(`answering ${patch.answerPrompts ? 'on' : 'off'}`);
       return send(res, 200, this.options.settings.update(patch));
     }
     const prompt = /^\/api\/sessions\/([^/]+)\/permission$/.exec(pathname);
@@ -282,8 +340,11 @@ export class HubServer {
       if (typeof body?.requestId !== 'string' || (decision !== 'allow' && decision !== 'deny')) {
         return send(res, 400, { error: 'expected { requestId, decision: "allow" | "deny" }' });
       }
-      const result = this.options.permissions?.answer(id, body.requestId, decision) ?? 'gone';
-      // 409 when the prompt was already answered in the chat, replaced, or closed.
+      const result = this.options.permissions?.answer(id, body.requestId, decision, scope) ?? 'gone';
+      context.note?.(`${decision}${result === 'ok' ? '' : ` (${result})`}`);
+      // 403 when a phone may not allow this one (it stays open); 409 when it was already
+      // answered in the chat, replaced, or closed.
+      if (result === 'refused') return send(res, 403, { ok: false, error: 'Decide this one at the computer.' });
       return send(res, result === 'ok' ? 200 : 409, { ok: result === 'ok' });
     }
     const asked = /^\/api\/sessions\/([^/]+)\/question$/.exec(pathname);
@@ -299,20 +360,60 @@ export class HubServer {
         return send(res, 400, { error: 'expected { requestId, answers: [{ choices: number[], text?: string }] }' });
       }
       const result = this.options.permissions?.answerQuestion(id, body.requestId, body.answers) ?? 'gone';
+      context.note?.(`answered${result === 'ok' ? '' : ` (${result})`}`);
       // 400 when the answers do not fit the question (it stays open); 409 when it was already
       // answered in the chat, replaced, or closed.
       return send(res, result === 'ok' ? 200 : result === 'invalid' ? 400 : 409, { ok: result === 'ok' });
     }
-    if (method === 'POST' && pathname === '/api/shutdown') {
-      send(res, 200, { ok: true });
-      setImmediate(() => this.options.onShutdown());
-      return;
-    }
     send(res, 404, { error: 'not found' });
   }
 
-  private state(): HubState {
-    return { hubVersion: this.options.version, sessions: this.options.store.visible(), settings: this.settings(), usage: this.options.usage?.get() ?? [] };
+  /**
+   * Routes for screens on the computer only: statistics, stopping the hub, and approving or
+   * refusing phones. They do not exist for the phone door.
+   * @returns true when the request was one of them and has been answered
+   */
+  private async handleLocalOnly(method: string, pathname: string, res: http.ServerResponse): Promise<boolean> {
+    if (method === 'GET' && pathname === '/api/stats') {
+      send(res, 200, { ...this.stats, screens: this.streams.size, sessions: this.options.store.visible().length });
+      return true;
+    }
+    if (method === 'POST' && pathname === '/api/shutdown') {
+      send(res, 200, { ok: true });
+      setImmediate(() => this.options.onShutdown());
+      return true;
+    }
+    // There is no "approve": a phone pairs by typing the code shown on this computer.
+    const pairing = /^\/api\/pairing\/([0-9a-f-]{36})\/refuse$/.exec(pathname);
+    if (method === 'POST' && pairing) {
+      const ok = this.options.devices?.refuse(pairing[1]!) ?? false;
+      if (ok) this.options.log("refused a phone's pairing request");
+      send(res, ok ? 200 : 404, { ok });
+      return true;
+    }
+    if (method === 'GET' && pathname === '/api/devices') {
+      send(res, 200, { devices: this.options.devices?.list() ?? [] });
+      return true;
+    }
+    if (method === 'POST' && pathname === '/api/devices/forget-all') {
+      const count = this.options.devices?.forgetAll() ?? 0;
+      this.options.log(`unpaired ${count} phone(s)`);
+      send(res, 200, { ok: true, count });
+      return true;
+    }
+    return false;
+  }
+
+  private state(scope: Scope): HubState {
+    const state: HubState = {
+      hubVersion: this.options.version,
+      sessions: this.options.store.visible(),
+      settings: this.settings(),
+      usage: this.options.usage?.get() ?? [],
+      screen: scope === 'remote' ? 'phone' : 'computer',
+    };
+    if (scope === 'local' && this.options.devices) state.pairing = this.options.devices.pending();
+    return state;
   }
 
   private settings(): HubSettings {
@@ -320,16 +421,37 @@ export class HubServer {
   }
 
   /** Opens a Server-Sent Events stream: one snapshot, then every change as it happens. */
-  private openStream(res: http.ServerResponse): void {
+  private openStream(res: http.ServerResponse, scope: Scope, context: ScreenContext = {}): void {
     res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
     });
-    this.streams.add(res);
-    res.on('close', () => this.streams.delete(res));
-    this.writeTo(res, eventText({ type: 'snapshot', state: this.state() }));
+    const info: StreamInfo = { scope, deviceId: context.deviceId };
+    if (scope === 'remote') {
+      // A phone keeps a few streams at most: the oldest gives way.
+      const own = [...this.streams].filter(([, other]) => other.scope === 'remote' && other.deviceId === context.deviceId);
+      while (own.length >= REMOTE_STREAMS_PER_DEVICE) own.shift()?.[0].end();
+      // And no stream lives past the login or 15 minutes. The page reconnects by itself, and
+      // the reconnection goes through every check of the phone door again.
+      const until = Math.min(context.validUntil ?? Date.now() + REMOTE_STREAM_MAX_MS, Date.now() + REMOTE_STREAM_MAX_MS);
+      info.timer = setTimeout(() => res.end(), Math.max(1000, until - Date.now()));
+      info.timer.unref();
+    }
+    this.streams.set(res, info);
+    res.on('close', () => {
+      if (info.timer) clearTimeout(info.timer);
+      this.streams.delete(res);
+    });
+    this.writeTo(res, eventText({ type: 'snapshot', state: this.state(scope) }));
+  }
+
+  /** Closes phones' live streams: of the given phones, or of every phone. */
+  closeRemoteStreams(deviceIds?: readonly string[]): void {
+    for (const [stream, info] of this.streams) {
+      if (info.scope === 'remote' && (!deviceIds || (info.deviceId !== undefined && deviceIds.includes(info.deviceId)))) stream.end();
+    }
   }
 
   /** Sends a session update after a short delay, so a burst of changes becomes one message. */
@@ -343,9 +465,10 @@ export class HubServer {
     this.pending.set(session.id, timer);
   }
 
-  private broadcast(event: HubEvent): void {
+  /** Sends an event to every open stream, or only to those of one scope. */
+  private broadcast(event: HubEvent, only?: Scope): void {
     const text = eventText(event);
-    for (const stream of this.streams) this.writeTo(stream, text);
+    for (const [stream, info] of this.streams) if (!only || info.scope === only) this.writeTo(stream, text);
   }
 
   /** Writes to one screen, and disconnects it if it has stopped reading. */

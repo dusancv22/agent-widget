@@ -229,6 +229,50 @@ The widget was captured on screen during both holds. The waiting chat moved to t
 
 **Tests.** `tests/usage.test.ts` covers reading the login (expired tokens are not used), both forms of the endpoint's answer, the token staying out of errors and log lines, the fallback order, waiting after "too many requests", the Codex lines and files, and how a limit is drawn.
 
+## 15. The phone door, before any tunnel
+
+**Question.** Does the phone door let in only a signed-in, paired phone, and only for its short list of actions? Does pairing work in a real browser, with its cookies, its polling and the reload at the end?
+
+**Tests.** `tests/remote.test.ts` signs real RS256 tokens with a test key and sends requests with exact `Host` headers. It checks that:
+
+- tokens that are forged, expired, not yet valid, for another application or team, unsigned ("none"), changed after signing, or without an email are refused;
+- the wrong address, no login, and the widget's own token are refused (403);
+- a signed-in phone gets the page, but no data until it is paired (401);
+- pairing works only with the code shown on the computer, the secret and the account that asked, three wrong codes end the request, the key is handed over once, and only its fingerprint reaches the disk;
+- a paired phone cannot reach hooks, statistics, stopping the hub, the paired-phone list or approving phones (404), and another account cannot use its key;
+- changes without the page's origin are refused, and the 61st change in a minute gets 429;
+- pairing requests appear only in the computer's state, without secrets.
+
+**Rehearsal in a browser (2026-11-22).** A self-contained hub with two made-up agents and a phone door (login stubbed), driven in two hidden browser windows: a phone (390x844, Android browser identity, no hub token) and a computer screen. The phone showed "Pair this phone", then after "Ask the computer" the code 917 471. The computer screen showed the marigold banner "A phone wants to connect: Android phone, Chrome, signed in as you@example.com, code 917 471" with Approve and Refuse. After Approve, the phone reloaded by itself into the list of the two agents, and the registry held one paired phone.
+
+**Security review (2026-11-22).** A separate review agent attacked the door, with its own probe against the built code. It found no way in without a valid login and nothing that lets a phone switch an agent into a mode that skips permissions. It found these weaknesses, all fixed, each with a test:
+
+| Finding | Fix |
+|---|---|
+| Unpairing (or an expired login) did not close a phone's open live stream, which kept receiving updates | Unpairing closes the phone's streams at once. A stream lasts at most 15 minutes or until the login expires, then reconnects through every check. |
+| The hub accepted anyone the Access policy let in, so a too-wide policy would let strangers ask to pair | `allowedEmails` in `remote.json`. Without it the door stays closed. |
+| Pairing depended on comparing a code by eye, next to an Approve button that looked like Allow | The phone must type the code shown only on the computer. There is no Approve button, and the banner is neutral. |
+| One account could fill the pairing queue and lock everyone out | One waiting request per account, ten an hour. |
+| A phone could switch answering on | A phone can only switch it off. |
+| A phone could allow a prompt it saw only in part (a long command, a file edit, a tool call) | The phone may allow only short, fully shown commands and reads, nothing touching Claude Code's settings. Otherwise only Deny. |
+| Cookies without the `__Host-` prefix, a device cookie that was never renewed, a host check that accepted any port, no settings check in the door itself, the key fetch following redirects, gaps in the record, unlimited streams per phone, unpairing only while the hub runs | All fixed. |
+
+**Rehearsal again, with typing the code.** The computer showed "A phone asks to connect … To pair it, type 661 238 on the phone" with only Refuse. The phone typed 661 238 and was paired, and the list of agents appeared.
+
+Not covered yet: the real Cloudflare Tunnel and Access login (step 3), and a real phone.
+
+## 16. The phone over the internet
+
+**Set-up (2026-11-22).** Cloudflare Access application "Agent Widget" for `agents.howtorhino.com`, with a policy that includes only the owner's email, one-time-PIN login, one-week sessions, and HTTP-only plus binding cookies. Tunnel `agent-widget`, run by the hub, with its only service the phone door on 127.0.0.1:47616. The hub's own `allowedEmails` lists the same single address.
+
+**Checks.**
+
+- Without a login, both `https://agents.howtorhino.com/` and `/api/state` answered 302 to `howtorhino.cloudflareaccess.com/cdn-cgi/access/login/…`, with the application's AUD tag. Nothing reaches the computer without the Access login.
+- The tunnel registered four connections (Vienna and Belgrade). One timed out after about 12 minutes ("no recent network activity") and cloudflared carried on with the others, which is its normal behaviour.
+- The owner opened the address on an Android phone over the internet, signed in with the emailed code, tapped "Ask the computer for a code", and typed the code the widget showed. The remote log recorded "asked to pair" and, 15 seconds later, "paired" for "Android phone, Chrome". `npm run devices` listed that phone.
+
+**A mistake on the way, and its fix.** `cloudflared tunnel route dns` without `--config` read the default `~/.cloudflared/config.yml`, which belongs to the website's `wspaytest` payment-test tunnel, and pointed `agents.howtorhino.com` at that tunnel. Nothing was exposed (the Access login stood in front, and `wspaytest` was not running and serves only its own address). The record's target was changed in the dashboard to the `agent-widget` tunnel, with the owner's approval; no other record was touched. The hub always passes `--config`.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
@@ -237,6 +281,7 @@ The widget was captured on screen during both holds. The waiting chat moved to t
 | Whether the widget always repaints at once, and never vanishes while VS Code windows are switched | Two of four captures showed an older picture (section 11), and the owner saw the widget vanish while switching VS Code windows (2026-11-22). Background throttling and Chromium's occlusion guess are now off, the shell claims the top again every 15 seconds (tested: back on top 8 s after being pushed out of the layer), and a tray click always brings it back. The vanishing was not reproduced on demand, so the cause is likely but not proven. | Keep using it. If it vanishes again, note the time and look at `~/.agent-widget/widget.log`. |
 | A held prompt in a terminal session | Not tested, so the hub does not hold prompts from terminal sessions. | A manual test in an interactive terminal. |
 | Plan usage over time | The numbers were checked once against the endpoint's own answer. Whether they keep matching `/usage` in Claude Code and the Codex app over days, and how often the endpoint may be asked, was not observed. | Compare the strip with `/usage` now and then. The hub logs when it switches between the endpoint and the Claude app's record. |
+| A prompt answered from the phone over mobile data | Section 16 covers the login, the tunnel and pairing on the owner's phone. Answering a held prompt or question from the phone, live updates over a long session, and Cloudflare rotating its keys were not observed yet. | Answer a real prompt from the phone, away from home Wi-Fi. |
 | Codex seen live | The Codex adapter was written from session files recorded by the Codex desktop app (0.169) and is tested against synthetic files. No Codex session ran during the build. | Start a Codex task and check that a row appears and follows it. |
 | The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. With answering on, check that its own prompt and question card still appear while the widget can answer them: the hub holds prompts from the Claude app on the same assumption as VS Code, which the proofs did not cover. |
 | Jump with several VS Code windows where another window was used last | The link is handled by the window used last. The widget brings the right window forward first, which worked in the one case tested. | Use a chat in window A, then click the arrow of a chat that belongs to window B. |

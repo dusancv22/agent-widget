@@ -86,6 +86,12 @@ export interface PendingPermission {
   requestId?: string;
   /** What the user answered from a screen. Kept until the agent moves on. */
   answeredWith?: 'allow' | 'deny';
+  /**
+   * Whether a phone may allow this prompt. False when the phone could not see everything it
+   * would approve (a file edit, a command too long to show, an MCP call) or when it touches
+   * Claude Code's own settings. A phone can always deny.
+   */
+  phoneMayAllow?: boolean;
 }
 
 /** Settings the user can change from a screen. Kept by the hub. */
@@ -220,12 +226,31 @@ export interface ProviderUsage {
   observedAt: number;
 }
 
+/**
+ * A phone asking to be paired, waiting for the user to approve it on the computer. Only
+ * screens on the computer itself ever see these.
+ */
+export interface PendingPairing {
+  id: string;
+  /** Code shown on the computer only. The phone pairs by typing it, proving it can see this screen. */
+  code: string;
+  /** The account the phone signed in with at the tunnel's login. */
+  email: string;
+  /** What kind of device it is, such as "Android phone, Chrome". */
+  device: string;
+  createdAt: number;
+}
+
 export interface HubState {
   hubVersion: string;
   sessions: AgentSession[];
   settings: HubSettings;
   /** Plan limits of Claude and Codex, for the providers whose numbers are known. */
   usage: ProviderUsage[];
+  /** Phones waiting to be paired. Present for screens on the computer only. */
+  pairing?: PendingPairing[];
+  /** Which kind of screen this state was made for: on the computer, or a phone through the phone door. */
+  screen?: 'computer' | 'phone';
 }
 
 /** Messages on the live event stream (`GET /api/events`, Server-Sent Events). */
@@ -234,7 +259,8 @@ export type HubEvent =
   | { type: 'session'; session: AgentSession }
   | { type: 'removed'; id: string }
   | { type: 'settings'; settings: HubSettings }
-  | { type: 'usage'; usage: ProviderUsage[] };
+  | { type: 'usage'; usage: ProviderUsage[] }
+  | { type: 'pairing'; pairing: PendingPairing[] };
 
 /** Answer a screen can give to a held permission prompt. */
 export type PromptDecision = 'allow' | 'deny';

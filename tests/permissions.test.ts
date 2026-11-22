@@ -191,6 +191,27 @@ describe('holding permission prompts', () => {
     expect(hub.desk.size()).toBe(0);
   });
 
+  it('lets a phone allow only what it could see in full, and always deny', async () => {
+    hub.settings.update({ answerPrompts: true });
+    const { pending } = await prompt('s1', 'npm test');
+    await waitFor(() => Boolean(hub.store.get('s1')?.permission?.requestId));
+    expect(hub.store.get('s1')?.permission?.phoneMayAllow).toBe(true);
+    expect(hub.desk.answer('s1', hub.store.get('s1')!.permission!.requestId!, 'allow', 'remote')).toBe('ok');
+    expect(JSON.parse((await pending).text).hookSpecificOutput.decision.behavior).toBe('allow');
+
+    const transcript_path = hub.transcript('s2', 'claude-vscode');
+    const edit = { tool_name: 'Edit', tool_input: { file_path: 'C:\work\a.ts', old_string: 'a', new_string: 'b' } };
+    await hook(hub, { session_id: 's2', transcript_path, hook_event_name: 'PreToolUse', tool_use_id: 'e1', ...edit });
+    const held = hook(hub, { session_id: 's2', transcript_path, hook_event_name: 'PermissionRequest', ...edit });
+    await waitFor(() => Boolean(hub.store.get('s2')?.permission?.requestId));
+    const requestId = hub.store.get('s2')!.permission!.requestId!;
+    expect(hub.store.get('s2')?.permission?.phoneMayAllow).toBe(false);
+    expect(hub.desk.answer('s2', requestId, 'allow', 'remote')).toBe('refused');
+    expect(await settlesWithin(held, 150)).toBe(false);
+    expect(hub.desk.answer('s2', requestId, 'deny', 'remote')).toBe('ok');
+    expect(JSON.parse((await held).text).hookSpecificOutput.decision.behavior).toBe('deny');
+  });
+
   it('lets go of everything when the hub stops', async () => {
     hub.settings.update({ answerPrompts: true });
     const { pending } = await prompt('s1', 'npm publish');

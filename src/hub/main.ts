@@ -10,6 +10,11 @@ import { HubServer } from './server';
 import { SettingsStore, settingsPath } from './settings';
 import { SessionStore } from './store';
 import { UsageMonitor } from './usage/monitor';
+import { AccessVerifier } from './remote/access';
+import { devicesPath, loadRemoteSettings, remoteLogPath, remoteSettingsPath, tunnelPidPath } from './remote/config';
+import { TunnelRunner, findCloudflared } from './remote/tunnel';
+import { DeviceRegistry } from './remote/devices';
+import { RemoteDoor } from './remote/door';
 
 /** The log file is cleared at start-up once it grows past this size. */
 const MAX_LOG_BYTES = 1024 * 1024;
@@ -40,6 +45,9 @@ async function main(): Promise<void> {
   const permissions = new PermissionDesk(store, settings, (id) => claude.hostOf(id), log);
   settings.on('change', (next) => log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`));
   const usage = new UsageMonitor({ codexHome: codexHome(), log });
+  const devices = new DeviceRegistry(devicesPath());
+  let door: RemoteDoor | undefined;
+  let tunnel: TunnelRunner | undefined;
   /** No saved list yet means this is the first start (or the first after this feature arrived). */
   const firstRun = !fs.existsSync(sessionsPath());
 
@@ -51,6 +59,8 @@ async function main(): Promise<void> {
     // Let go of held prompts first, so Claude Code is not left waiting on a closed hub.
     permissions.dispose();
     usage.dispose();
+    tunnel?.stop();
+    void door?.close();
     persister.flush();
     claude.dispose();
     codex.stop();
@@ -70,6 +80,7 @@ async function main(): Promise<void> {
     permissions,
     settings,
     usage,
+    devices,
   });
 
   try {
@@ -104,6 +115,33 @@ async function main(): Promise<void> {
   persister.start();
   persister.flush();
   usage.start();
+
+  // The phone door opens only when remote.json says so and every value in it is valid.
+  const remote = loadRemoteSettings();
+  if (remote.settings) {
+    const access = new AccessVerifier(remote.settings, fetch, Date.now, log);
+    try {
+      const opening = new RemoteDoor({ settings: remote.settings, hub: server, devices, access, auditFile: remoteLogPath(), log });
+      await opening.listen();
+      door = opening;
+      log(`phone door open on 127.0.0.1:${remote.settings.port} for https://${remote.settings.hostname} (${remote.settings.allowedEmails.length} allowed account(s), ${devices.list().length} paired phone(s))`);
+      // The tunnel runs only while the door is open, as a child of the hub.
+      if (remote.settings.tunnelConfig) {
+        const binary = findCloudflared(remote.settings.cloudflared);
+        if (!binary) log('the tunnel is not started: cloudflared was not found');
+        else if (!fs.existsSync(remote.settings.tunnelConfig)) log(`the tunnel is not started: ${remote.settings.tunnelConfig} does not exist`);
+        else {
+          tunnel = new TunnelRunner({ configFile: remote.settings.tunnelConfig, binary, pidFile: tunnelPidPath(), log });
+          await tunnel.start();
+          log(`tunnel started with ${remote.settings.tunnelConfig}`);
+        }
+      }
+    } catch (error) {
+      log(`could not open the phone door: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else if (fs.existsSync(remoteSettingsPath())) {
+    log(`phone door closed: ${remote.problem ?? 'unknown reason'}`);
+  }
   log(`answering prompts from screens is ${settings.get().answerPrompts ? 'on' : 'off'}`);
   log(`restored ${restored} saved session(s), found ${discovered} more recent Claude Code session(s); Codex ${codexFound ? 'is being watched' : 'was not found'}`);
 

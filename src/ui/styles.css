@@ -140,6 +140,7 @@ html:not(.in-desktop) .panel {
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .bar__chip {
@@ -1115,6 +1116,69 @@ html:not(.in-desktop) .panel {
   background: var(--panel-sunk);
 }
 
+.usage {
+  position: relative;
+}
+
+/* Opened: a small chevron in the top-right corner folds it. */
+.usage__fold {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--ink-faint);
+}
+
+.usage__fold:hover {
+  color: var(--ink);
+  background: var(--panel-raised);
+}
+
+/* The provider line keeps clear of the chevron. */
+.usage__provider:first-of-type .usage__head {
+  padding-right: 22px;
+}
+
+/* Folded: one line with each provider's fullest limit. The whole line opens it. */
+.usage--folded {
+  padding: 0;
+}
+
+.usage__summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 8px 7px 12px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.usage__summary:hover {
+  background: var(--panel-raised);
+}
+
+.usage__brief {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.usage__bar--mini {
+  width: 44px;
+}
+
+.usage__chevron {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  color: var(--ink-faint);
+}
+
 .usage__provider {
   display: flex;
   flex-direction: column;
@@ -1201,6 +1265,89 @@ html:not(.in-desktop) .panel {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- Pairing a phone ---------- */
+
+/*
+ * On the computer: a phone asks to connect. Deliberately not marigold and with no Approve
+ * button, so it cannot be mistaken for a prompt: the phone pairs by typing the code shown here.
+ */
+.pairing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 11px;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--ink-soft);
+  background: var(--panel-raised);
+}
+
+.pairing__note {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.pairing__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pairing__text {
+  font-size: 12.5px;
+}
+
+.pairing__code {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.pairing__code strong {
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* On the phone: the pairing screen. */
+.pair {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 20px;
+}
+
+.pair__title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.pair__text {
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.pair__hint {
+  color: var(--ink-faint);
+}
+
+.pair__button {
+  align-self: flex-start;
+}
+
+.pair__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pair__code-input {
+  max-width: 220px;
+  font-size: 28px;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 /* ---------- Phone ---------- */
@@ -1299,6 +1446,22 @@ html:not(.in-desktop) .panel {
 
   html:not(.in-desktop) .usage {
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  html:not(.in-desktop) .usage--folded {
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+
+  html:not(.in-desktop) .usage__summary {
+    padding: 12px 12px 12px 16px;
+    font-size: 13px;
+  }
+
+  html:not(.in-desktop) .usage__fold {
+    width: 40px;
+    height: 40px;
+    top: 2px;
+    right: 2px;
   }
 
   html:not(.in-desktop) .usage__limit {

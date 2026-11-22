@@ -95,7 +95,7 @@ Bars in the widget for the subscription limits of Claude and Codex, with their r
 
 - [x] Codex: `rate_limits` from the newest `token_count` line in the session files (5-hour and weekly window, reset times, plan)
 - [x] Claude: the usage endpoint behind `/usage` with Claude Code's login token, and the Claude app's `plan-usage-history.json` as the fallback (owner's choice, "both")
-- [x] A strip of bars at the bottom of the panel with "resets in …", hidden with the gauge button. Neutral bars, coral near the limit.
+- [x] A strip of bars at the bottom of the panel with "resets in …", folding into one summary line. Neutral bars, coral near the limit.
 - [ ] Owner: compare the numbers with `/usage` in Claude Code and with the Codex app for a few days
 - [ ] Later, if wanted: the Codex credits balance, and a notice when a limit is close
 
@@ -119,12 +119,14 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 �
 
 ## Phase 4: phone web app
 
-- [ ] Security design review before anything is exposed
+- [x] Security review of the phone door before anything is exposed (2026-11-22; every finding fixed, see docs/PROOF-TEST.md, section 15)
 - [ ] Move project colour assignment into the hub, so the phone and the desktop show the same colours
-- [ ] Device pairing and a login session in the hub, separate from the local token
-- [ ] Audit log of remote actions
+- [x] Device pairing and a login check in the hub, separate from the local token (`src/hub/remote/`: Access token check, pairing with a code approved in the widget, phone door on its own port)
+- [x] Audit log of remote actions (`~/.agent-widget/remote.log`)
 - [x] Mobile layout of the UI: full screen, finger-sized buttons, no strip view, desktop-only notes hidden (checked with `scripts/phone-preview.mjs` at 390x844)
-- [ ] Cloudflare Tunnel and login in front of the hub
+- [x] Cloudflare Tunnel and login in front of the hub (2026-11-22: Access application "Agent Widget" for `agents.howtorhino.com`, own policy for the owner's email, email code, one-week sessions, binding cookie; tunnel `agent-widget` run by the hub)
+- [x] Pair the owner's phone over the tunnel (2026-11-22, Android phone, Chrome)
+- [ ] Owner: answer a real prompt from the phone over mobile data
 - [ ] Push notifications for "needs you" and "finished"
 - [ ] Install as a home-screen app on Android
 
