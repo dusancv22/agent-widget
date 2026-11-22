@@ -93,16 +93,35 @@ The `PermissionRequest` hook can also answer a prompt. If the response body cont
 
 This is how the widget's Allow and Deny buttons work: the hub keeps the hook call open until the user clicks. It was proven on this machine that the VS Code prompt still appears at the same moment and that whichever answer comes first decides, including when a click in the widget arrives just after an answer in VS Code (see [PROOF-TEST.md](PROOF-TEST.md), section 10).
 
-How the hub uses it, when **Answer permission prompts from the widget** is turned on (tray menu, or the link under a waiting prompt; off by default):
+A question (`AskUserQuestion`) is answered on the same call, with `allow` and an `updatedInput` that repeats Claude's original input and adds an `answers` map. Each question's exact text maps to the chosen option's label. Several labels are joined with `", "`, and a typed answer is sent as it is:
+
+```json
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PermissionRequest",
+    "decision": {
+      "behavior": "allow",
+      "updatedInput": {
+        "questions": [ "...exactly as Claude sent them..." ],
+        "answers": { "Which library?": "Luxon", "Which features?": "Parsing, Zones" }
+      }
+    }
+  }
+}
+```
+
+Claude Code hands these answers to the model as the user's. It marks an answer that is not one of the options as typed text. The VS Code question card is withdrawn at the same moment. All of this was proven on this machine, including two questions at once, several choices, a typed answer, and a widget answer arriving just after one in VS Code (see [PROOF-TEST.md](PROOF-TEST.md), section 12).
+
+How the hub uses it, when **Answer prompts and questions from the widget** is turned on (tray menu, or the link under a waiting prompt; off by default):
 
 - It holds the call only for chats in VS Code and the Claude app, whose own prompt appears at the same time. Terminal sessions are never held.
-- It never holds questions (`AskUserQuestion`) or plan approvals (`ExitPlanMode`), which need more than allow or deny. Those are answered in the chat for now.
+- It holds permission prompts and questions. It never holds plan approvals (`ExitPlanMode`), which are answered in the chat for now. It does not hold a question while another agent's permission prompt is open in the same session, because the row shows that prompt then.
+- For a question, the screen sends the chosen options by position and any typed text. The hub turns positions into labels from Claude's original input, which it keeps with the held call, so the answer matches the question exactly even though screens only see shortened text. Answers that do not fit the question (wrong number, unknown option, two answers to a single-choice question, nothing chosen, typed text over 2000 characters) get a "400" and the question stays open.
 - It lets go, with an empty answer, as soon as the chat moves on: the tool finishes, the agent starts another call, the turn ends, or the session closes. Claude Code does not release a held call by itself when the prompt is answered in the chat.
 - It lets go after 25 minutes at the latest. The hook's own timeout is 30 minutes, so the hub always lets go first. That is why the `PermissionRequest` entry has a longer timeout than the others.
 - Only one prompt per session is held. A newer prompt replaces an older one, which stays answerable in the chat.
 - A click on a prompt that was already answered, replaced or closed gets a "409" and changes nothing.
-
-Answering a question works the same way: an `allow` decision for the `AskUserQuestion` tool that carries the chosen answers in `updatedInput`. That is the next step.
+- The answers to questions are not written to the hub's log, because they can contain anything the user typed.
 
 ## Commands
 

@@ -1,10 +1,12 @@
 import { type ReactElement, useEffect, useState } from 'react';
-import { type AgentSession, type PromptDecision, type TaskItem, canAnswerFromScreen, isYourTurn, needsAttention, taskProgress } from '../shared/types';
+import { type AgentSession, type PromptDecision, type QuestionReply, type TaskItem, canAnswerFromScreen, isYourTurn, needsAttention, taskProgress } from '../shared/types';
 import type { Look } from './appearance';
 import { canOpen } from './bridge';
 import type { AnswerResult } from './hub';
 import { attentionLabel, hostLabel, since, whereLabel, yourTurnLabel } from './format';
 import { Icon, StepState } from './icons';
+import { QuestionForm } from './QuestionForm';
+import { isAnswerable } from './questions';
 import { Solid } from './Solid';
 
 /**
@@ -65,7 +67,7 @@ export function stateClasses(base: string, session: AgentSession): string {
   return `${base} ${base}--${session.status}${isYourTurn(session) ? ` ${base}--yourturn` : ''}`;
 }
 
-/** What a row needs to answer a permission prompt from the widget. */
+/** What a row needs to answer a permission prompt or a question from the widget. */
 export interface PromptActions {
   /** Whether answering prompts from screens is turned on. */
   enabled: boolean;
@@ -73,6 +75,8 @@ export interface PromptActions {
   enable: () => void;
   /** Sends Allow or Deny for the prompt the hub is holding. */
   answer: (decision: PromptDecision) => Promise<AnswerResult>;
+  /** Sends the answers to the question the hub is holding, one per question. */
+  answerQuestion: (replies: QuestionReply[]) => Promise<AnswerResult>;
 }
 
 /**
@@ -94,7 +98,10 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
   const canJump = canOpen(session.host);
   const host = hostLabel(session.host);
   const heldHere = session.status === 'needs_permission' && Boolean(requestId);
-  const couldBeHeld = session.status === 'needs_permission' && canAnswerFromScreen(session.host);
+  const heldQuestion = session.status === 'asking' && question?.requestId ? question : undefined;
+  const couldBeHeld =
+    canAnswerFromScreen(session.host) && (session.status === 'needs_permission' || (session.status === 'asking' && question !== undefined && isAnswerable(question)));
+  const what = session.status === 'asking' ? 'questions' : 'prompts';
 
   const send = async (decision: PromptDecision): Promise<void> => {
     setSending(decision);
@@ -105,25 +112,33 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
     setProblem(result === 'gone' ? `Already answered in ${host}.` : 'Could not reach the hub. Try again.');
   };
 
+  if (heldQuestion) {
+    return (
+      <div className="ask">
+        <QuestionForm question={heldQuestion} host={host} onOpen={canJump ? onOpen : undefined} send={prompt.answerQuestion} />
+      </div>
+    );
+  }
+
   return (
     <div className="ask">
       {session.status === 'needs_permission' && permission && <code className="ask__command">{permission.summary}</code>}
-      {session.status === 'asking' && question && (
-        <>
-          <p className="ask__question">
-            {question.header && <span className="ask__topic">{question.header}</span>}
-            {question.question}
-          </p>
-          {question.options.length > 0 && (
-            <ul className="ask__options">
-              {question.options.map((option, index) => (
-                <li key={`${index}:${option}`}>{option}</li>
-              ))}
-            </ul>
-          )}
-          {question.total > 1 && <p className="ask__more">and {question.total - 1} more question{question.total > 2 ? 's' : ''}</p>}
-        </>
-      )}
+      {session.status === 'asking' &&
+        question?.items.map((item, i) => (
+          <div className="ask__item" key={i}>
+            <p className="ask__question">
+              {item.header && <span className="ask__topic">{item.header}</span>}
+              {item.question}
+            </p>
+            {item.options.length > 0 && (
+              <ul className="ask__options">
+                {item.options.map((option, index) => (
+                  <li key={`${index}:${option.label}`}>{option.label}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
       {heldHere ? (
         <div className="ask__actions">
           <button type="button" className="btn btn--signal" disabled={sending !== null} onClick={() => void send('allow')}>
@@ -152,7 +167,7 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
       )}
       {couldBeHeld && !heldHere && !prompt.enabled && (
         <p className="ask__hint">
-          To answer prompts here,{' '}
+          To answer {what} here,{' '}
           <button type="button" className="linkbtn" onClick={prompt.enable}>
             turn on answering from the widget
           </button>

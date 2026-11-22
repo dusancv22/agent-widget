@@ -16,6 +16,14 @@ const baseUrl = hubUrl(config);
 /** Page to load. AGENT_WIDGET_QUERY (for example `open=<session id>`) picks the starting view. */
 const startUrl = `${baseUrl}/${process.env.AGENT_WIDGET_QUERY ? `?${process.env.AGENT_WIDGET_QUERY}` : ''}`;
 const windowStateFile = path.join(hubHome(), 'window.json');
+const shellLogFile = path.join(hubHome(), 'widget.log');
+
+// Chromium stops drawing a window it believes is covered by other windows. Its guess goes
+// wrong for this small always-on-top transparent window, for example while VS Code windows
+// are switched or maximized, and a transparent window that is not drawn looks as if it had
+// vanished. The widget must always be drawn, so that guess is turned off. Must be set
+// before the app is ready.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 /** Gap between the widget and the screen edge on first run. */
 const EDGE_GAP = 4;
@@ -36,6 +44,24 @@ let dragBase: { anchor: Anchor; cursor: Electron.Point } | undefined;
 let placing = false;
 let quitting = false;
 let saveTimer: NodeJS.Timeout | undefined;
+
+/**
+ * Notes a window event in ~/.agent-widget/widget.log, so a widget that vanished or froze can
+ * be explained afterwards. The file is cut back to its last half when it passes 256 KB.
+ */
+function shellLog(message: string): void {
+  try {
+    const stat = fs.statSync(shellLogFile, { throwIfNoEntry: false });
+    if (stat && stat.size > 256 * 1024) {
+      const text = fs.readFileSync(shellLogFile, 'utf8');
+      fs.writeFileSync(shellLogFile, text.slice(Math.floor(text.length / 2)));
+    }
+    fs.appendFileSync(shellLogFile, `${new Date().toISOString()} ${message}
+`);
+  } catch {
+    // Logging must never disturb the widget.
+  }
+}
 
 /** True when the hub is running. It has to prove it holds the token, so another program on the port does not count. */
 function hubIsUp(): Promise<boolean> {
@@ -116,6 +142,9 @@ function showWidget(): void {
   // showInactive never takes keyboard focus away from the program the user is typing in.
   win.showInactive();
   win.setAlwaysOnTop(true, 'screen-saver');
+  win.moveTop();
+  // Draw it again even if Chromium had stopped, so "show" always shows something.
+  win.webContents.invalidate();
   refreshTrayMenu();
 }
 
@@ -142,6 +171,7 @@ async function createWindow(): Promise<void> {
     skipTaskbar: true,
     alwaysOnTop: true,
     // The widget never takes keyboard focus, so clicking it does not interrupt typing elsewhere.
+    // The one exception is typing an answer, see lendKeyboard().
     focusable: false,
     show: false,
     title: 'Agent Widget',
@@ -172,6 +202,18 @@ async function createWindow(): Promise<void> {
     const bounds = win.getBounds();
     anchor = { right: bounds.x + bounds.width, top: bounds.y };
     saveAnchorSoon();
+  });
+  // Keyboard focus is only lent while the user types an answer. Clicking anywhere else
+  // ends it, and the window goes back to never taking focus.
+  win.on('blur', () => releaseKeyboard(false));
+  win.on('show', () => shellLog('window shown'));
+  win.on('hide', () => shellLog('window hidden'));
+  win.on('unresponsive', () => shellLog('page not responding'));
+  win.on('responsive', () => shellLog('page responding again'));
+  // If the page's process dies, the transparent window would show nothing at all. Load it again.
+  win.webContents.on('render-process-gone', (_event, details) => {
+    shellLog(`page process gone: ${details.reason} (exit code ${details.exitCode}); reloading`);
+    setTimeout(() => void win?.loadURL(startUrl).catch(() => undefined), 1000);
   });
   win.on('close', (event) => {
     if (!quitting) {
@@ -248,7 +290,7 @@ function refreshTrayMenu(): void {
     Menu.buildFromTemplate([
       { label: visible ? 'Hide widget' : 'Show widget', click: () => (visible ? hideWidget() : showWidget()) },
       {
-        label: 'Answer permission prompts from the widget',
+        label: 'Answer prompts and questions from the widget',
         type: 'checkbox',
         checked: answerPrompts === true,
         enabled: answerPrompts !== undefined,
@@ -284,7 +326,13 @@ function createTray(): void {
   const icon = nativeImage.createFromPath(path.join(app.getAppPath(), 'assets', 'tray.png'));
   tray = new Tray(icon);
   tray.setToolTip('Agent Widget');
-  tray.on('click', () => (win?.isVisible() ? hideWidget() : showWidget()));
+  // A click always brings the widget back. It used to toggle, but when the widget had
+  // vanished from view while Windows still counted it as shown, the first click hid it and
+  // seemed to do nothing. Hiding is done with the widget's own cross or the tray menu.
+  tray.on('click', () => {
+    shellLog(`tray click (shown before: ${win?.isVisible() ?? false})`);
+    showWidget();
+  });
   refreshTrayMenu();
 }
 
@@ -298,6 +346,38 @@ function quit(stopHub: boolean): void {
   fetch(`${baseUrl}/api/shutdown`, { method: 'POST', headers: { [TOKEN_HEADER]: config.token }, signal: AbortSignal.timeout(1500) })
     .catch(() => undefined)
     .finally(finish);
+}
+
+/**
+ * Lets the window take keyboard focus while the user types an answer. On Windows, making a
+ * window focusable also shows it in the taskbar, so that is undone straight away.
+ */
+function lendKeyboard(): void {
+  if (!win) return;
+  if (!win.isFocusable()) {
+    win.setFocusable(true);
+    win.setSkipTaskbar(true);
+  }
+  win.focus();
+  // Windows may refuse to hand over focus. Then no blur event ever comes to end the loan,
+  // and the next ordinary click on the widget would take focus from the user's editor.
+  // So a loan that did not lead to focus is ended shortly after.
+  setTimeout(() => {
+    if (win && win.isFocusable() && !win.isFocused()) releaseKeyboard(false);
+  }, 600);
+}
+
+/**
+ * Makes the window unfocusable again.
+ * @param handBack also move focus to the window below, as after sending an answer. Not
+ *   wanted when the user already clicked somewhere else.
+ */
+function releaseKeyboard(handBack: boolean): void {
+  if (!win || !win.isFocusable()) return;
+  const hadFocus = win.isFocused();
+  win.setFocusable(false);
+  win.setSkipTaskbar(true);
+  if (handBack && hadFocus && win.isFocused()) win.blur();
 }
 
 /** Messages are only accepted from the hub's own page in the widget window's main frame. */
@@ -343,6 +423,12 @@ function registerIpc(): void {
     saveAnchorSoon();
   });
 
+  ipcMain.on('aw:keyboard', (event, on: unknown) => {
+    if (!fromOurPage(event) || typeof on !== 'boolean') return;
+    if (on) lendKeyboard();
+    else releaseKeyboard(true);
+  });
+
   ipcMain.on('aw:open-session', (event, target: unknown) => {
     if (!fromOurPage(event)) return;
     // Everything arriving from the page is checked before it is used.
@@ -358,6 +444,8 @@ async function main(): Promise<void> {
     app.quit();
     return;
   }
+  shellLog(`widget starting (pid ${process.pid})`);
+  app.on('child-process-gone', (_event, details) => shellLog(`${details.type} process gone: ${details.reason} (exit code ${details.exitCode})`));
   app.on('second-instance', showWidget);
   app.on('window-all-closed', () => {
     // Keep running in the tray.
@@ -365,6 +453,10 @@ async function main(): Promise<void> {
 
   await app.whenReady();
   app.setAppUserModelId('com.agent-widget.desktop');
+  // The screen module may only be used once the app is ready.
+  screen.on('display-added', () => shellLog('display added'));
+  screen.on('display-removed', () => shellLog('display removed'));
+  screen.on('display-metrics-changed', (_event, _display, changed) => shellLog(`display changed: ${changed.join(', ')}`));
 
   await ensureHub();
   await session.defaultSession.cookies.set({
@@ -388,6 +480,12 @@ async function main(): Promise<void> {
   // If the hub stops for any reason, start it again. The page reconnects by itself.
   // The settings are read again too, in case a screen changed them.
   setInterval(() => {
+    // Windows can push even an always-on-top window back, for example with "Show desktop"
+    // or when another program claims the top. Claim it again, without taking focus.
+    if (win?.isVisible() && !dragBase) {
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.moveTop();
+    }
     void hubIsUp().then((up) => {
       if (!up && !quitting) startHub();
       else void refreshSettings();
@@ -395,4 +493,8 @@ async function main(): Promise<void> {
   }, HUB_CHECK_MS);
 }
 
-void main();
+main().catch((error: unknown) => {
+  // A failed start must leave a trace, not a silent process without a window.
+  shellLog(`start failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+  app.quit();
+});

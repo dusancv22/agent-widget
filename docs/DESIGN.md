@@ -160,5 +160,6 @@ The desktop shortcut and the tray use the box character standing on a blueprint 
 - Colour is the project, shape is the chat. Do not pick colours per chat again.
 - Only rows that need the user may change position. Working and seen agents stay where they are.
 - Keep the row to three lines. Extra information belongs in the detail view.
-- The widget window never takes keyboard focus. That is why moving and resizing are done by hand in `src/ui/drag.ts`: the usual CSS drag region does nothing in such a window.
+- The widget window never takes keyboard focus, except while the user types an answer to a question. That is why moving and resizing are done by hand in `src/ui/drag.ts`: the usual CSS drag region does nothing in such a window.
+- In a question, a chosen option is drawn in marigold. That is not a second meaning: the whole question sits in the "blocked on you" state.
 - The same UI will run in a phone browser. Anything that only works in the desktop shell must go through `window.agentWidget` (see `src/ui/bridge.ts`) and be hidden when it is absent.

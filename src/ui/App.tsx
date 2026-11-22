@@ -88,6 +88,7 @@ export function App(): ReactElement {
     enabled: hub.settings.answerPrompts,
     enable: () => hub.setAnswerPrompts(true),
     answer: (decision) => hub.answer(session.id, session.permission?.requestId ?? '', decision),
+    answerQuestion: (replies) => hub.answerQuestion(session.id, session.question?.requestId ?? '', replies),
   });
   const dismiss = (session: AgentSession): void => {
     if (selectedId === session.id) setSelectedId(undefined);

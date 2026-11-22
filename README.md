@@ -60,7 +60,10 @@ To have it start when you sign in to Windows, right-click the tray icon and tick
 
 ## Using it
 
-- **Answer a permission prompt here:** right-click the tray icon and tick **Answer permission prompts from the widget** (or use the link under a waiting prompt). From then on, a VS Code or Claude app chat that asks for permission shows **Allow** and **Deny** on its row. The prompt in the chat still works too: whichever you answer first counts, and the other one is ignored. Questions, plan approvals and terminal sessions are still answered in the chat.
+- **Answer prompts and questions here:** right-click the tray icon and tick **Answer prompts and questions from the widget** (or use the link under a waiting prompt). From then on, a chat in VS Code or in the Claude app's Code tab that waits for you can be answered on its row. The prompt in the chat still works too: whichever you answer first counts, and the other one is ignored.
+  - A permission prompt shows **Allow** and **Deny**.
+  - A question shows every question Claude asked, with its options. With one question and a single choice, clicking an option sends it. Otherwise pick an answer for each question, then click **Send answers**. **Type your own answer** opens a text box: the widget takes keyboard focus only while you type there, and gives it back when you send, press Escape or click elsewhere.
+  - Plan approvals and terminal sessions are still answered in the chat.
 - **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
 - **See details:** click a row. The back arrow returns to the list.
 - **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.
@@ -137,7 +140,7 @@ Nothing is sent off this computer. The hub listens on the local loopback address
 
 **The widget shows no agents.** Run `npm run hub:status`. If `hooksReceived` stays at 0 while you use a chat, run `npm run hooks:status` and reinstall the hooks if any are missing.
 
-**The widget is not on screen.** Right-click the tray icon and choose "Move back to the top-right corner".
+**The widget is not on screen.** Click the tray icon: a click always brings the widget back, puts it on top and draws it again. If it is off the screen's edge, right-click the tray icon and choose "Move back to the top-right corner". If it keeps vanishing, the file `%USERPROFILE%.agent-widgetwidget.log` records when the window was shown or hidden, page or GPU crashes, and display changes. Send it along when reporting the problem.
 
 **Nothing happens when starting it from a terminal inside VS Code.** Use `npm run widget`, not `electron .` directly. VS Code terminals set a variable that makes Electron run without a window, and the launcher removes it.
 

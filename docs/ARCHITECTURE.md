@@ -38,7 +38,7 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `store.ts` | `SessionStore`, the in-memory list of sessions. Announces every change. |
 | `persist.ts` | Saves the list to disk and reads it back after a restart. |
 | `settings.ts` | The user's settings (`~/.agent-widget/settings.json`), currently whether prompts can be answered from a screen. |
-| `claude/permissions.ts` | `PermissionDesk`: holds permission prompts open so a screen can answer them, and lets go when the chat moves on. |
+| `claude/permissions.ts` | `PermissionDesk`: holds permission prompts and questions open so a screen can answer them, and lets go when the chat moves on. `buildAnswers` turns a screen's replies into Claude Code's answer format. |
 | `session.ts` | Helpers for building and updating a session object. |
 | `text.ts` | Small text helpers. |
 | `cli.ts` | Commands for installing hooks and checking or stopping the hub. |
@@ -160,22 +160,25 @@ Rules in the Claude Code reducer that are easy to get wrong:
 - a session that still says "working" after three hours without any event is set to idle, because it most likely stopped without reporting it
 - a session blocked on a prompt is never touched, however long the user is away
 
-### Answering a permission prompt
+### Answering a permission prompt or a question
 
 ```
-Claude Code ──PermissionRequest──▶ hub holds the call ──requestId──▶ screen shows Allow / Deny
-     │                                   ▲                                   │
-     └─ shows its own prompt in the chat │                                   │
-                                         └──────── POST .../permission ◀─────┘
+Claude Code ──PermissionRequest──▶ hub holds the call ──requestId──▶ screen shows Allow / Deny,
+     │                                   ▲                           or the question form
+     └─ shows its own prompt or          │                                   │
+        question card in the chat        └──── POST .../permission ◀─────────┘
+                                               or .../question
 ```
 
-1. A `PermissionRequest` arrives. If answering is on and the tool is not a question or plan approval, the server applies the event to the store as usual (the session becomes "needs permission") and asks the `PermissionDesk` to hold the call.
-2. The desk checks that the session runs in VS Code or the Claude app (reading the transcript if the host is not known yet) and that the prompt is the one the session is showing. It then keeps the response open and adds a `requestId` to the session's `permission`. Screens see the id and show the buttons.
-3. A click sends `{ requestId, decision }`. The desk writes the decision on the held response, sets `answeredWith`, and the session goes back to "working".
+1. A `PermissionRequest` arrives. If answering is on and the tool is not a plan approval, the server applies the event to the store as usual (the session becomes "needs permission", or "asking" for a question) and asks the `PermissionDesk` to hold the call.
+2. The desk checks that the session runs in VS Code or the Claude app (reading the transcript if the host is not known yet) and that the prompt is the one the session is showing. It then keeps the response open and adds a `requestId` to the session's `permission` or `question`. For a question it also keeps Claude's original tool input. Screens see the id and show the buttons or the question form.
+3. A click sends `{ requestId, decision }`, or for a question `{ requestId, answers }` with one `{ choices, text? }` per question. The desk writes the decision on the held response. For a question that is `allow` with the original input plus the `answers` map, built by `buildAnswers`. It marks the prompt as answered (`answeredWith`, or `answered` for a question), and the session goes back to "working".
 4. Whenever the session changes, the desk compares: if the session no longer shows that prompt (the reducer cleared or replaced it), the held call is answered with an empty body. This covers an answer given in the chat, which Claude Code does not report directly.
 5. Closing the connection (session ended, hook timed out), the 25-minute limit and hub shutdown all release the call too.
 
-The proof that this is safe is in [PROOF-TEST.md](PROOF-TEST.md), sections 10 and 11.
+The proof that this is safe is in [PROOF-TEST.md](PROOF-TEST.md), sections 10 to 12.
+
+**Typing an answer.** The widget window never takes keyboard focus, so clicking it does not interrupt typing elsewhere. A typed answer is the one exception. Clicking **Type your own answer**, or the text box, asks the shell to make the window focusable and focus it (`lendKeyboard` in `src/desktop/main.ts`). Sending, Escape, or clicking anywhere else makes it unfocusable again, and after sending, focus goes back to the window below. On Windows, making a window focusable also puts it in the taskbar, so the shell takes it out again straight away.
 
 ### Surviving a restart
 
@@ -207,6 +210,7 @@ The server listens on `127.0.0.1:47615` only.
 | `POST /api/sessions/:id/dismiss` | Token | Hides a session. |
 | `POST /api/sessions/:id/seen` | Token | Records that the user has looked at a finished session. |
 | `POST /api/sessions/:id/permission` | Token | Answers a held prompt: `{ "requestId": "...", "decision": "allow" \| "deny" }`. 200 when the answer was sent, 409 when the prompt was already settled. |
+| `POST /api/sessions/:id/question` | Token | Answers a held question: `{ "requestId": "...", "answers": [{ "choices": [1] }, { "choices": [0, 2], "text": "..." }] }`, one entry per question, options by position. 200 when sent, 400 when the answers do not fit the question (it stays open), 409 when it was already settled. |
 | `GET /api/settings`, `POST /api/settings` | Token | Reads or changes the settings, such as `{ "answerPrompts": true }`. Screens are told about a change on the event stream. |
 | `POST /api/shutdown` | Token | Stops the hub. |
 | `GET /` and other paths | None | The built UI files from `dist/ui`. |
@@ -227,7 +231,7 @@ The hub handles sensitive data (shell commands and their output) and, in a later
 - **Host check.** Requests whose `Host` header is not `127.0.0.1` or `localhost` are refused. This blocks DNS rebinding, where a web page tricks the browser into calling the hub under another name.
 - **Origin check.** State-changing requests that carry an `Origin` other than the hub's own are refused, so a web page cannot send commands with the user's cookie.
 - **No cross-origin access.** The server sends no CORS headers.
-- **Answering is opt-in and narrow.** The hook endpoint returns an empty `200` ("no opinion") for every call, except a permission prompt from a VS Code or Claude app chat while the user has turned on answering from the widget. Such a call is kept open until the user clicks Allow or Deny, or the chat moves on. The decision is only sent for the exact prompt the click was for (the request id), so a late or repeated click changes nothing. Questions, plan approvals and terminal sessions are never answered from the hub.
+- **Answering is opt-in and narrow.** The hook endpoint returns an empty `200` ("no opinion") for every call, except a permission prompt or a question from a chat in VS Code or the Claude app's Code tab while the user has turned on answering from the widget. Such a call is kept open until the user answers in the widget, or the chat moves on. The answer is only sent for the exact prompt it was for (the request id), so a late or repeated click changes nothing. Answers to questions are checked against the original question and are not logged. Plan approvals and terminal sessions are never answered from the hub.
 - **Static files.** Paths are resolved inside `dist/ui` and anything outside is refused. The page is sent with a content security policy that only allows its own files and connections to the hub, and forbids framing.
 - **No caching.** API responses are marked `no-store`.
 - **Electron.** The page runs sandboxed with context isolation and no Node access. It can call a fixed handful of functions (resize, open a session, hide, and the three drag calls). The shell accepts them only from the hub's page in the widget's main frame and checks every argument. Navigation and redirects away from the hub, new windows and all permission requests are refused. A folder path from the page is only used if it is on a local drive.
@@ -240,7 +244,10 @@ Opening the hub to a phone changes this picture and needs its own design (a real
 ## The desktop shell
 
 - **Window.** Frameless, transparent, always on top, not shown in the taskbar, and not focusable, so a click on the widget never takes keyboard focus from the program being typed in. Background throttling is off, so the page keeps repainting although it never has focus.
-- **Tray menu.** Show or hide, move back to the corner, **Answer permission prompts from the widget** (the hub setting, re-read every 15 seconds), start with Windows, and the two quit options.
+- **Staying visible.** Chromium's guess of whether a window is covered by others (`CalculateNativeWinOcclusion`) is turned off. For this small transparent window the guess went wrong while VS Code windows were switched, Chromium stopped drawing it, and a transparent window that is not drawn looks as if it had vanished. Every 15 seconds the shell also claims the top of the always-on-top layer again, without taking focus, because Windows can push even such a window back ("Show desktop", another program claiming the top). If the page's process dies, the page is loaded again.
+- **Tray icon.** A click always shows the widget, puts it on top and redraws it. It used to toggle, and when the widget had vanished from view while Windows still counted it as shown, the first click hid it and seemed to do nothing.
+- **Event log.** `~/.agent-widget/widget.log` records the widget starting, the window being shown or hidden, page or GPU process crashes, an unresponsive page, display changes and tray clicks. It is cut back to its last half above 256 KB.
+- **Tray menu.** Show or hide, move back to the corner, **Answer prompts and questions from the widget** (the hub setting, re-read every 15 seconds), start with Windows, and the two quit options.
 - **Sizing.** The page measures its panel and asks the shell to resize the window to fit. The window is anchored by its top-right corner, so it grows downwards and to the left.
 - **Moving.** A window that never takes focus cannot be moved through a CSS drag region: this was tested and the window did not move. So the page reports a press and pointer movement on the header, and the shell moves the window by following the real cursor position from the operating system. Coordinates from the page are not used, because they lag while the page's own window is moving. A press that travels less than four pixels stays a normal click.
 - **Height.** Dragging the grip at the bottom gives the panel a fixed height, which the window then follows. The page keeps receiving pointer events while the cursor is outside the window because it captures the pointer. The chosen height is remembered in the page's local storage.

@@ -42,6 +42,8 @@ export function parseSessions(text: string, now: number): AgentSession[] {
       dismissed: entry.dismissed === true,
       // A held prompt does not survive a restart: its connection to Claude Code is gone.
       permission: entry.permission ? { ...entry.permission, requestId: undefined } : undefined,
+      // Lists saved before questions kept all their items have no `items`, so drop those.
+      question: Array.isArray(entry.question?.items) && entry.question.items.length > 0 ? { ...entry.question, requestId: undefined } : undefined,
     });
   }
   return sessions;

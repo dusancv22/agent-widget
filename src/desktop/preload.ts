@@ -12,4 +12,5 @@ contextBridge.exposeInMainWorld('agentWidget', {
   dragStart: (): void => ipcRenderer.send('aw:drag-start'),
   dragMove: (): void => ipcRenderer.send('aw:drag-move'),
   dragEnd: (): void => ipcRenderer.send('aw:drag-end'),
+  keyboard: (on: boolean): void => ipcRenderer.send('aw:keyboard', on === true),
 });

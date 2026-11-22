@@ -17,8 +17,10 @@ Date: 2026-11-20. Machine: Windows 10. Claude Code in the VS Code extension: 2.1
 | Can the widget be moved by dragging its header? | Not with a CSS drag region. Yes with the hand-made drag that replaced it. |
 | Can its height be set by dragging the bottom edge? | Yes |
 | Does the widget restart a stopped hub? | Yes |
+| Can a held permission prompt be answered from the widget, with VS Code's prompt still working? | Yes (sections 10 and 11, and the owner in real chats) |
+| Can a held question be answered from the widget, including several questions, several choices and typed text? | Yes (sections 12 and 13) |
 
-Still open, listed at the end: the live race between the VS Code prompt and a held hook, Codex and the Claude desktop app seen live, and jumping with several VS Code windows.
+Still open, listed at the end: clicking and typing an answer in the widget by hand, Codex and the Claude desktop app seen live, and jumping with several VS Code windows.
 
 ## 1. Hook events from VS Code chats
 
@@ -175,15 +177,53 @@ The widget was captured on screen while a prompt was held. It showed the row at 
 
 **Repeat.** With the hub running: `node scripts\proof\answer-from-widget-proof.mjs`. Set `ANSWER_DELAY_MS` to pause before each click, for example to look at the widget.
 
+**Owner check in real VS Code chats (2026-11-22).** The owner turned answering on and clicked **Allow** in the widget for prompts from real VS Code chats. The hub log records five answers from a screen within one minute. The owner confirmed that it works: the chat's own prompt went away and the commands ran.
+
+## 12. Holding a question in the hub
+
+**Question.** Can the hub hold the permission request of an `AskUserQuestion` call while VS Code shows its question card, and answer it with the user's choices? What happens when both sides answer?
+
+**How.** `scripts/proof/held-question-proof.mjs`, set up like section 10: the SDK's `canUseTool` callback plays the VS Code card, a local server plays the hub, and each scenario is one throwaway session on the smallest model, with the VS Code extension's binary (Claude Code 2.1.330). The hub answers with `allow` and `updatedInput`: the original questions plus an `answers` map. Which answer won is read from the tool result Claude Code hands the model, not from the model's reply.
+
+**Result (2026-11-22, 6 of 6 passing):**
+
+| Scenario | Card shown while held | Who answered | What reached Claude | Losing side |
+|---|---|---|---|---|
+| A. The hub answers one question | Yes, same moment | The hub, after 2.5 s | "Green", the hub's pick | Card withdrawn at once |
+| B. VS Code answers while the hub holds | Yes | VS Code, after 3 s | "Red", VS Code's pick | PostToolUse reached the hub at the same moment, so it can let go |
+| C. VS Code answers, the hub answers 0.8 s later | Yes | Both | "Red", VS Code's pick. The late answer was ignored. | |
+| D. The hub answers two questions in one call | Yes | The hub | "Green" and "Large" | Card withdrawn |
+| E. The hub answers a question with several choices | Yes | The hub | "Cheese, Basil" | Card withdrawn |
+| F. The hub sends typed text that is not an option | Yes | The hub | "Purple with white stripes". Claude Code told the model it was typed by the user. | Card withdrawn |
+
+**Conclusion.** Holding a question is as safe as holding a permission prompt. The card still appears at once, the first answer decides, and every answer form the widget offers reaches Claude exactly as sent.
+
+**Repeat.** `node scripts\proof\held-question-proof.mjs`, or name scenarios, for example `... A C`. The transcripts of the test sessions are deleted at the end.
+
+## 13. Questions end to end, against the real hub
+
+**How.** Scenarios 4 and 5 of `scripts/proof/answer-from-widget-proof.mjs` (section 11): a throwaway session set up like a VS Code chat asks through `AskUserQuestion`, its card is never answered, and the script answers through the hub's `POST /api/sessions/:id/question`, as the widget does.
+
+**Result (2026-11-22, both passing):**
+
+| Scenario | Held | Answer sent | What reached Claude | VS Code card |
+|---|---|---|---|---|
+| 4. One question, one option | Yes, 0.1 s after the card appeared | `[{ choices: [1] }]`, HTTP 200 | "Green" | Withdrawn at the moment of the answer |
+| 5. Two questions: typed text, and several options | Yes | `[{ choices: [], text: "Purple with white stripes" }, { choices: [0, 2] }]`, HTTP 200 | "Purple with white stripes" and "Cheese, Basil" | Withdrawn |
+
+The widget was captured on screen during both holds. The waiting chat moved to the top in marigold, with each question, its options and their explanations. For the single question there was no send button, because one click on an option sends it. For the two questions, the single-choice options had round marks and the several-choice ones square marks with "Choose any that apply", and **Send answers** stayed dimmed until both were answered.
+
+**Owner check in a real VS Code chat (2026-11-22).** The owner answered two real questions in the widget. The first was answered by clicking an option, the second by typing "probably both" into **Type your own answer**. Both reached Claude, and the hub log records both as answered from a screen. The first attempt found the six-second notice problem listed in the review table below; after the fix, the form stayed up until answered.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
 |---|---|---|
-| Whether the VS Code chat removes its prompt when the widget answers | Sections 10 and 11 show the prompt is withdrawn in the SDK. Whether the extension's interface then hides it was not watched on screen. | Answer one prompt from the widget and look at the chat. |
-| Whether the widget always repaints at once | Two of four captures showed an older picture (section 11). Background throttling is now off. | Watch the widget when a prompt arrives. |
+| Where keyboard focus goes after a typed answer is sent | Clicking and typing were confirmed by the owner. On release, Windows may give focus to the next window in the stacking order, which for an always-on-top window can be the taskbar instead of VS Code. | Send a typed answer from the widget and see whether the cursor is back in VS Code. If not, the shell must remember and restore the window that had focus. |
+| Whether the widget always repaints at once, and never vanishes while VS Code windows are switched | Two of four captures showed an older picture (section 11), and the owner saw the widget vanish while switching VS Code windows (2026-11-22). Background throttling and Chromium's occlusion guess are now off, the shell claims the top again every 15 seconds (tested: back on top 8 s after being pushed out of the layer), and a tray click always brings it back. The vanishing was not reproduced on demand, so the cause is likely but not proven. | Keep using it. If it vanishes again, note the time and look at `~/.agent-widget/widget.log`. |
 | A held prompt in a terminal session | Not tested, so the hub does not hold prompts from terminal sessions. | A manual test in an interactive terminal. |
 | Codex seen live | The Codex adapter was written from session files recorded by the Codex desktop app (0.169) and is tested against synthetic files. No Codex session ran during the build. | Start a Codex task and check that a row appears and follows it. |
-| The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. |
+| The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. With answering on, check that its own prompt and question card still appear while the widget can answer them: the hub holds prompts from the Claude app on the same assumption as VS Code, which the proofs did not cover. |
 | Jump with several VS Code windows where another window was used last | The link is handled by the window used last. The widget brings the right window forward first, which worked in the one case tested. | Use a chat in window A, then click the arrow of a chat that belongs to window B. |
 | Whether VS Code shows failed-hook notices | Only the transcript entry was confirmed. | Stop the hub, uninstall nothing, use a chat and look for a notice. |
 | The status rules against real parallel tool calls and subagents | The rules for which event clears a permission prompt are tested with constructed events. The exact order in which Claude Code sends events for parallel calls was not observed. | Watch a chat that runs several tools at once while one of them waits for permission. |
@@ -208,3 +248,18 @@ On 2026-11-20 a separate review agent read the whole code base without being sho
 Smaller findings that were fixed: input checks at the hub's boundary, size caps, a content security policy, no-store on API responses, a stalled screen no longer growing memory, transcript paths restricted to Claude Code's folder, stricter checks in the desktop shell, a UI stream that reconnects after an error response, and several installer edge cases.
 
 Left for later, listed in [TASKS.md](../TASKS.md): showing in the UI when the hooks carry an old token, rotating the log while the hub runs, and keeping settings backups outside Claude Code's folder.
+
+### Review of answering questions (2026-11-22)
+
+A separate review agent read the change that answers questions from the widget. It found nothing that could leave a held call open or break Allow and Deny, and seven smaller problems:
+
+| Finding | Outcome |
+|---|---|
+| A permission prompt left behind by the main agent (denied in the chat, so no PostToolUse) kept the row on "needs permission" when the agent then asked a question. The hub held the question, but no screen showed it. | Fixed. A question from the same agent now counts as moving on from its old prompt, like any other tool call. The hub also refuses to hold a question while another agent's prompt is open. |
+| Clicking from one answer box straight into another lost the keyboard | Fixed. Moving between answer boxes keeps it. |
+| The keyboard could stay lent if the form went away before its text box got focus, or if Windows refused focus | Fixed. The form tracks every loan and ends it when it goes away. The shell ends a loan that did not lead to focus after 0.6 s. |
+| Long typed answers in Chinese or Japanese could exceed the 16 KB body limit | Fixed. The question route accepts 64 KB. |
+| Allow on a subagent's prompt turned the row blue although a question was still open | Fixed. After an answer the status follows the same rule as everywhere else. |
+| Enter used to confirm a candidate while composing Chinese or Japanese sent the answer | Fixed. |
+| Found in the owner's hand check, not by the review: Claude Code sends a generic "needs your permission to use AskUserQuestion" notice when a question stays unanswered for about six seconds. The hub took it for a new permission prompt, which replaced the question form with "Answer in VS Code". The proofs answered within a few seconds, so the notice never came. | Fixed. While a question is open, that notice belongs to the question. |
+| After sending a typed answer, Windows may give focus to the next window in the stacking order, which for an always-on-top window can be the taskbar rather than VS Code | Open. Part of the owner's hand check below. |

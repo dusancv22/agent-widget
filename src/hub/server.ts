@@ -14,6 +14,11 @@ import type { SessionStore } from './store';
 const MAX_HOOK_BODY = 16 * 1024 * 1024;
 /** Largest body accepted on the screens' API. */
 const MAX_API_BODY = 16 * 1024;
+/**
+ * Answers to a question may hold up to 2000 typed characters for each of several questions,
+ * which in a script like Chinese is three bytes a character.
+ */
+const MAX_ANSWER_BODY = 64 * 1024;
 /** Changes to one session are sent to screens at most this often. */
 const COALESCE_MS = 100;
 /** Comment line sent on idle event streams so proxies and browsers keep them open. */
@@ -191,10 +196,10 @@ export class HubServer {
    * Receives one Claude Code hook event.
    *
    * Almost every call is answered at once with an empty 200, which to Claude Code means "no
-   * opinion, carry on". The one exception is a permission prompt the user can answer from a
-   * screen (setting on, VS Code or Claude app session): that call is kept open by the
-   * PermissionDesk until the user answers or the chat moves on. Claude Code shows its own
-   * prompt at the same time, so holding never delays the agent.
+   * opinion, carry on". The one exception is a permission prompt or question the user can
+   * answer from a screen (setting on, VS Code or Claude app session): that call is kept open
+   * by the PermissionDesk until the user answers or the chat moves on. Claude Code shows its
+   * own prompt or question card at the same time, so holding never delays the agent.
    */
   private async handleClaudeHook(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const body = await readBody(req, MAX_HOOK_BODY);
@@ -276,6 +281,23 @@ export class HubServer {
       const result = this.options.permissions?.answer(id, body.requestId, decision) ?? 'gone';
       // 409 when the prompt was already answered in the chat, replaced, or closed.
       return send(res, result === 'ok' ? 200 : 409, { ok: result === 'ok' });
+    }
+    const asked = /^\/api\/sessions\/([^/]+)\/question$/.exec(pathname);
+    if (method === 'POST' && asked) {
+      let id: string;
+      try {
+        id = decodeURIComponent(asked[1] ?? '');
+      } catch {
+        return send(res, 400, { error: 'bad session id' });
+      }
+      const body = (await readJson(req, MAX_ANSWER_BODY)) as { requestId?: unknown; answers?: unknown } | undefined;
+      if (typeof body?.requestId !== 'string' || !Array.isArray(body.answers)) {
+        return send(res, 400, { error: 'expected { requestId, answers: [{ choices: number[], text?: string }] }' });
+      }
+      const result = this.options.permissions?.answerQuestion(id, body.requestId, body.answers) ?? 'gone';
+      // 400 when the answers do not fit the question (it stays open); 409 when it was already
+      // answered in the chat, replaced, or closed.
+      return send(res, result === 'ok' ? 200 : result === 'invalid' ? 400 : 409, { ok: result === 'ok' });
     }
     if (method === 'POST' && pathname === '/api/shutdown') {
       send(res, 200, { ok: true });
@@ -421,8 +443,8 @@ function answerEmpty(res: http.ServerResponse): void {
 }
 
 /** Reads a small JSON object from a request body. Returns undefined for anything else. */
-async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown> | undefined> {
-  const body = await readBody(req, MAX_API_BODY);
+async function readJson(req: http.IncomingMessage, limit = MAX_API_BODY): Promise<Record<string, unknown> | undefined> {
+  const body = await readBody(req, limit);
   if (body === undefined) return undefined;
   try {
     const value: unknown = JSON.parse(body);

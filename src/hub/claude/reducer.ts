@@ -54,6 +54,8 @@ const STRING_FIELDS = [
 const MAX_COMMAND_CHARS = 2000;
 const MAX_TASKS = 100;
 const MAX_OPTIONS = 12;
+/** Claude asks at most four questions at a time. A few more are kept in case that changes. */
+const MAX_QUESTIONS = 8;
 /**
  * A tool call from the same agent this long after a permission prompt means the prompt was
  * answered. Shorter gaps can be a sibling call from the same parallel batch.
@@ -167,18 +169,16 @@ export function reduceClaudeHook(
       if (isShellTool(toolName)) {
         session.terminal = { command: capCommand(description.detail ?? ''), running: true };
       }
+      const { permission, question } = session;
       if (toolName === 'AskUserQuestion') {
         session.question = parseQuestion(payload.tool_input, now);
-      } else {
-        // The same agent moving on to a new tool call means its earlier prompt was answered
-        // (allowed or denied). Other agents' calls say nothing about it.
-        const { permission, question } = session;
-        if (permission && permission.agentId === agent && now - permission.requestedAt > SIBLING_WINDOW_MS) {
-          session.permission = undefined;
-        }
-        if (question && agent === undefined && now - question.askedAt > SIBLING_WINDOW_MS) {
-          session.question = undefined;
-        }
+      } else if (question && agent === undefined && now - question.askedAt > SIBLING_WINDOW_MS) {
+        session.question = undefined;
+      }
+      // The same agent moving on to a new tool call, a question included, means its earlier
+      // prompt was answered (allowed or denied). Other agents' calls say nothing about it.
+      if (permission && permission.agentId === agent && now - permission.requestedAt > SIBLING_WINDOW_MS) {
+        session.permission = undefined;
       }
       if (!backgroundEvent) {
         revive(session);
@@ -189,7 +189,10 @@ export function reduceClaudeHook(
 
     case 'PermissionRequest': {
       if (toolName === 'AskUserQuestion') {
-        session.question ??= parseQuestion(payload.tool_input, now);
+        // Usually PreToolUse already showed this same question. Replacing it would drop a
+        // held request's id, so it is only replaced when it is a different call.
+        const key = toolKey(toolName, payload.tool_input);
+        if (session.question?.key !== key) session.question = parseQuestion(payload.tool_input, now);
       } else {
         session.permission = {
           toolName,
@@ -238,19 +241,28 @@ export function reduceClaudeHook(
     case 'Notification': {
       const kind = payload.notification_type;
       if (kind === 'permission_prompt') {
-        session.permission ??= {
-          toolName: '',
-          summary: clip(payload.message ?? 'Claude needs your permission', 240),
-          requestedAt: now,
-          agentId: agent,
-        };
+        // Claude Code sends this for any prompt left unanswered for about six seconds, the
+        // question card included ("…permission to use AskUserQuestion"). While a question
+        // is open, it is about that question, not a new permission prompt. Taking it as one
+        // would put "needs permission" above the question and hide the question's form.
+        const aboutQuestion = (session.question !== undefined && !session.question.answered) || /\bAskUserQuestion\b/.test(payload.message ?? '');
+        if (aboutQuestion) {
+          session.question ??= {
+            items: [{ question: 'Claude has a question for you', options: [], multiSelect: false }],
+            askedAt: now,
+          };
+        } else {
+          session.permission ??= {
+            toolName: '',
+            summary: clip(payload.message ?? 'Claude needs your permission', 240),
+            requestedAt: now,
+            agentId: agent,
+          };
+        }
         settle(session, now);
       } else if (kind === 'elicitation_dialog' || kind === 'elicitation_url_dialog' || kind === 'agent_needs_input') {
         session.question ??= {
-          question: clip(payload.message ?? 'Claude is waiting for your input', 240),
-          options: [],
-          multiSelect: false,
-          total: 1,
+          items: [{ question: clip(payload.message ?? 'Claude is waiting for your input', 240), options: [], multiSelect: false }],
           askedAt: now,
         };
         settle(session, now);
@@ -314,11 +326,14 @@ function revive(session: AgentSession): void {
   session.unread = false;
 }
 
-/** Sets the status from what the session is waiting on, if anything. */
-function settle(session: AgentSession, now: number): void {
+/**
+ * Sets the status from what the session is waiting on, if anything: an unanswered permission
+ * prompt first, then an unanswered question, otherwise working.
+ */
+export function settle(session: AgentSession, now: number): void {
   // A prompt the user already answered from a screen no longer blocks the agent.
   if (session.permission && !session.permission.answeredWith) setStatus(session, 'needs_permission', now);
-  else if (session.question) setStatus(session, 'asking', now);
+  else if (session.question && !session.question.answered) setStatus(session, 'asking', now);
   else setStatus(session, 'working', now);
 }
 
@@ -345,23 +360,31 @@ export function toolKey(toolName: string, input: unknown): string {
   return `${toolName}:${(hash >>> 0).toString(16)}:${text.length}`;
 }
 
-/** Reads the first question out of an AskUserQuestion tool input. */
+/**
+ * Reads the questions out of an AskUserQuestion tool input, clipped for display. The
+ * fingerprint of the whole input is kept, so a held request can be matched to it.
+ */
 function parseQuestion(input: unknown, now: number): PendingQuestion {
   const questions = (input as { questions?: unknown } | undefined)?.questions;
-  const list = Array.isArray(questions) ? questions : [];
-  const first = (list[0] ?? {}) as Record<string, unknown>;
-  const options = Array.isArray(first.options) ? first.options : [];
+  const list = (Array.isArray(questions) ? questions : []).slice(0, MAX_QUESTIONS);
+  const items = list.map((entry) => {
+    const q = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const options = Array.isArray(q.options) ? q.options : [];
+    return {
+      header: typeof q.header === 'string' && q.header ? clip(q.header, 24) : undefined,
+      question: clip(typeof q.question === 'string' && q.question ? q.question : 'Claude has a question', 240),
+      options: options.slice(0, MAX_OPTIONS).map((o) => {
+        const label = typeof o === 'string' ? o : (str(o, 'label') ?? '');
+        const description = typeof o === 'string' ? undefined : str(o, 'description');
+        return { label: clip(label || '(no label)', 80), description: description ? clip(description, 160) : undefined };
+      }),
+      multiSelect: q.multiSelect === true,
+    };
+  });
   return {
-    header: typeof first.header === 'string' ? clip(first.header, 24) : undefined,
-    question: clip(typeof first.question === 'string' ? first.question : 'Claude has a question', 240),
-    options: options
-      .map((o) => (typeof o === 'string' ? o : str(o, 'label') ?? ''))
-      .filter((label) => label.length > 0)
-      .slice(0, MAX_OPTIONS)
-      .map((label) => clip(label, 80)),
-    multiSelect: first.multiSelect === true,
-    total: Math.max(1, list.length),
+    items: items.length > 0 ? items : [{ question: 'Claude has a question', options: [], multiSelect: false }],
     askedAt: now,
+    key: toolKey('AskUserQuestion', input),
   };
 }
 

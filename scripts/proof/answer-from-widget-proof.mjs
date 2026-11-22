@@ -1,4 +1,5 @@
-// End-to-end test of the Allow and Deny buttons, against the REAL running hub.
+// End-to-end test of answering from the widget, against the REAL running hub: the Allow and
+// Deny buttons, and answering Claude's questions.
 //
 // Each scenario starts a throwaway session through the Agent SDK, set up like a VS Code chat:
 // the hub's real hook entries (built by the installer itself), the VS Code extension's
@@ -9,12 +10,14 @@
 //   1. answering on, Allow from the widget  -> the command runs, the VS Code prompt is withdrawn
 //   2. answering on, Deny from the widget   -> the command does not run
 //   3. answering off, VS Code answers       -> nothing is held, the command runs as before
+//   4. a question, one option from the widget  -> that answer reaches Claude, the card is withdrawn
+//   5. two questions: a typed answer and several options -> both reach Claude as typed and picked
 //
 // The setting is put back as it was afterwards, and the test sessions are removed from the
 // hub and from Claude Code's transcript folder. Each scenario is one short request on the
 // smallest model. Needs a built hub (npm run build) that is running.
 //
-// Usage: node scripts/proof/answer-from-widget-proof.mjs
+// Usage: node scripts/proof/answer-from-widget-proof.mjs [scenario numbers, for example 4 5]
 // ANSWER_DELAY_MS waits that long before clicking (default 1000), for example to take a screenshot.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -141,6 +144,123 @@ async function runScenario({ name, answering, widget }) {
   return { name, log, ran, reply, pass };
 }
 
+const QUESTIONS = {
+  colour: {
+    question: 'Which colour should the test use?',
+    header: 'Colour',
+    options: [
+      { label: 'Red', description: 'A warm colour' },
+      { label: 'Green', description: 'A fresh colour' },
+      { label: 'Blue', description: 'A cool colour' },
+    ],
+    multiSelect: false,
+  },
+  toppings: {
+    question: 'Which toppings should the test use?',
+    header: 'Toppings',
+    options: [
+      { label: 'Cheese', description: 'Melts' },
+      { label: 'Olives', description: 'Salty' },
+      { label: 'Basil', description: 'Fresh' },
+    ],
+    multiSelect: true,
+  },
+};
+
+/** Text of a tool_result block, whether it is a string or a list of text parts. */
+function resultText(block) {
+  if (typeof block.content === 'string') return block.content;
+  if (Array.isArray(block.content)) return block.content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('');
+  return '';
+}
+
+/**
+ * A session asks `questions` through AskUserQuestion. The VS Code card (the callback) is
+ * shown and never answered, and the script answers through the hub's question route with
+ * `replies`, as the widget does. `expect` lists the texts the tool result must contain.
+ */
+async function runQuestionScenario({ name, questions, replies, expect }) {
+  await setAnswerPrompts(true);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-e2e-'));
+  const t0 = Date.now();
+  const at = () => Date.now() - t0;
+  const log = { sessionId: null, held: null, clicked: null, clickStatus: null, promptShown: null, promptWithdrawn: null, ran: null };
+  let finished = false;
+  let toolResult = '';
+
+  const poll = (async () => {
+    while (!finished) {
+      await sleep(150);
+      if (!log.sessionId || log.clicked !== null) continue;
+      let state;
+      try {
+        state = await (await api('/api/state')).json();
+      } catch {
+        continue;
+      }
+      const requestId = state.sessions.find((x) => x.id === log.sessionId)?.question?.requestId;
+      if (!requestId) continue;
+      log.held ??= at();
+      console.log(`HELD ${name}`);
+      await sleep(ANSWER_DELAY_MS);
+      const response = await api(`/api/sessions/${log.sessionId}/question`, { method: 'POST', body: JSON.stringify({ requestId, answers: replies }) });
+      log.clicked = at();
+      log.clickStatus = response.status;
+    }
+  })();
+
+  // The VS Code card: shown, never answered.
+  const canUseTool = async (toolName, input, options) => {
+    if (toolName !== 'AskUserQuestion') return { behavior: 'deny', message: 'Only AskUserQuestion is used in this test.' };
+    log.promptShown ??= at();
+    options?.signal?.addEventListener('abort', () => (log.promptWithdrawn ??= at()), { once: true });
+    const until = Date.now() + 60_000;
+    while (!options?.signal?.aborted && Date.now() < until) await sleep(50);
+    return { behavior: 'deny', message: 'No answer in VS Code' };
+  };
+
+  const prompt = [
+    'Call the AskUserQuestion tool exactly once, with exactly this `questions` value (copy it as it is):',
+    '',
+    JSON.stringify(questions),
+    '',
+    'When you have the answer, reply with the single word GOT and nothing else.',
+  ].join('\n');
+
+  let reply = '';
+  try {
+    for await (const message of query({
+      prompt,
+      options: {
+        cwd: dir,
+        model: 'haiku',
+        permissionMode: 'default',
+        settingSources: [],
+        settings: withWidgetHooks({}, config),
+        canUseTool,
+        maxTurns: 4,
+        env: CHILD_ENV,
+        ...(CLAUDE_BIN ? { pathToClaudeCodeExecutable: CLAUDE_BIN } : {}),
+      },
+    })) {
+      if (message.type === 'system' && message.subtype === 'init') log.sessionId = message.session_id;
+      if (message.type === 'user' && Array.isArray(message.message?.content)) {
+        for (const block of message.message.content) if (block?.type === 'tool_result' && !toolResult) toolResult = resultText(block);
+      }
+      if (message.type === 'result') reply = String(message.result ?? message.subtype ?? '').slice(0, 80);
+    }
+  } catch (error) {
+    reply = `error: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  finished = true;
+  await poll;
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  const reached = expect.every((text) => toolResult.includes(text));
+  const pass = log.held !== null && log.clickStatus === 200 && reached && log.promptWithdrawn !== null;
+  return { name, log, ran: reached, reply: `${reply} | tool result: ${JSON.stringify(toolResult.slice(0, 160))}`, pass };
+}
+
 const s = (ms) => (ms === null ? '-' : `${(ms / 1000).toFixed(1)}s`);
 
 const health = await (await fetch(`${base}/api/health`)).json().catch(() => ({}));
@@ -152,18 +272,27 @@ const original = await (await api('/api/settings')).json();
 console.log(`Hub ${health.version} on ${base}. Answering prompts is ${original.answerPrompts ? 'on' : 'off'} before the test.`);
 
 const results = [];
+const only = process.argv.slice(2);
 try {
   for (const scenario of [
     { name: '1. Allow from the widget', answering: true, widget: 'allow' },
     { name: '2. Deny from the widget', answering: true, widget: 'deny' },
     { name: '3. Answering off, VS Code allows', answering: false, widget: null },
-  ]) {
-    const r = await runScenario(scenario);
+    { name: '4. A question, one option from the widget', questions: [QUESTIONS.colour], replies: [{ choices: [1] }], expect: ['"Green"'] },
+    {
+      name: '5. Two questions: a typed answer and several options',
+      questions: [QUESTIONS.colour, QUESTIONS.toppings],
+      replies: [{ choices: [], text: 'Purple with white stripes' }, { choices: [0, 2] }],
+      expect: ['"Purple with white stripes"', '"Cheese, Basil"'],
+    },
+  ].filter((x) => only.length === 0 || only.includes(x.name[0]))) {
+    const r = scenario.questions ? await runQuestionScenario(scenario) : await runScenario(scenario);
     results.push(r);
     const l = r.log;
     console.log(`\n${r.name}: ${r.pass ? 'PASS' : 'FAIL'}`);
     console.log(`  VS Code prompt shown ${s(l.promptShown)} | held by the hub ${s(l.held)} | widget clicked ${s(l.clicked)} (HTTP ${l.clickStatus ?? '-'})`);
-    console.log(`  command ran ${s(l.ran)} | VS Code prompt withdrawn ${s(l.promptWithdrawn)} | reply: ${r.reply || '(none)'}`);
+    if (scenario.questions) console.log(`  answer reached Claude: ${r.ran} | VS Code card withdrawn ${s(l.promptWithdrawn)} | reply: ${r.reply || '(none)'}`);
+    else console.log(`  command ran ${s(l.ran)} | VS Code prompt withdrawn ${s(l.promptWithdrawn)} | reply: ${r.reply || '(none)'}`);
   }
 } finally {
   await setAnswerPrompts(original.answerPrompts);
@@ -177,6 +306,6 @@ try {
   console.log(`\nAnswering prompts is back ${original.answerPrompts ? 'on' : 'off'}; test sessions removed.`);
 }
 
-const allPass = results.length === 3 && results.every((r) => r.pass);
-console.log(allPass ? 'PASS: the widget buttons answer prompts end to end, and nothing is held while answering is off.' : 'FAIL: see above.');
+const allPass = results.length > 0 && results.every((r) => r.pass);
+console.log(allPass ? 'PASS: the widget answers prompts and questions end to end, and nothing is held while answering is off.' : 'FAIL: see above.');
 process.exitCode = allPass ? 0 : 1;

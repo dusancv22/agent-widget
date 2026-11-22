@@ -139,6 +139,49 @@ describe('other status rules', () => {
     expect(session.terminal).toMatchObject({ command: 'first', output: 'from first' });
   });
 
+  it('treats a question from the same agent as moving on from its old prompt', () => {
+    const question = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }] } };
+    // A prompt that was denied in the chat leaves no PostToolUse behind.
+    const asked = at([
+      [1000, { hook_event_name: 'PermissionRequest', ...bash('rm x') }],
+      [5000, { hook_event_name: 'PreToolUse', tool_use_id: 'q', ...question }],
+    ]);
+    expect(asked.permission).toBeUndefined();
+    expect(asked.status).toBe('asking');
+
+    // Another agent's prompt is unrelated to the main agent's question and stays.
+    const parallel = at([
+      [1000, { hook_event_name: 'PermissionRequest', agent_id: 'sub', ...bash('rm x') }],
+      [5000, { hook_event_name: 'PreToolUse', tool_use_id: 'q', ...question }],
+    ]);
+    expect(parallel.permission?.agentId).toBe('sub');
+    expect(parallel.status).toBe('needs_permission');
+  });
+
+  it('takes the six-second permission notice during a question as part of that question', () => {
+    const question = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }] } };
+    const notice = { hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use AskUserQuestion' };
+    let session = at([
+      [1000, { hook_event_name: 'PreToolUse', tool_use_id: 'q', ...question }],
+      [1100, { hook_event_name: 'PermissionRequest', ...question }],
+    ]);
+    session = { ...session, question: { ...session.question!, requestId: 'held' } };
+    session = at([[7100, notice]], session);
+    expect(session.permission).toBeUndefined();
+    expect(session.status).toBe('asking');
+    expect(session.question?.requestId).toBe('held');
+    expect(session.question?.items[0]?.options).toHaveLength(2);
+
+    // The same notice with no question seen yet still means a question, not a permission.
+    const alone = at([[1, notice]]);
+    expect(alone.permission).toBeUndefined();
+    expect(alone.status).toBe('asking');
+
+    // Any other tool's notice is a permission prompt as before.
+    const bashNotice = at([[1, { ...notice, message: 'Claude needs your permission to use Bash' }]]);
+    expect(bashNotice.status).toBe('needs_permission');
+  });
+
   it('caps very long commands, task lists and option lists', () => {
     const huge = at([[1, { hook_event_name: 'PreToolUse', tool_use_id: 'a', ...bash('x'.repeat(50_000)) }]]);
     expect(huge.terminal?.command.length).toBeLessThanOrEqual(2001);
@@ -149,7 +192,7 @@ describe('other status rules', () => {
 
     const options = Array.from({ length: 40 }, (_, i) => ({ label: `option ${i}` }));
     const asked = at([[1, { hook_event_name: 'PreToolUse', tool_use_id: 'q', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: '?', options }] } }]]);
-    expect(asked.question?.options).toHaveLength(12);
+    expect(asked.question?.items[0]?.options).toHaveLength(12);
   });
 });
 

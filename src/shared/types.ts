@@ -91,21 +91,54 @@ export interface PendingPermission {
 /** Settings the user can change from a screen. Kept by the hub. */
 export interface HubSettings {
   /**
-   * Hold permission prompts from VS Code and Claude app chats so they can be answered from
-   * a screen. The prompt in the chat itself keeps working either way.
+   * Hold permission prompts and questions from VS Code and Claude app chats so they can be
+   * answered from a screen. The prompt in the chat itself keeps working either way.
    */
   answerPrompts: boolean;
 }
 
-/** A question the agent is currently asking the user. */
-export interface PendingQuestion {
+/** One choice offered in a question. */
+export interface QuestionOption {
+  label: string;
+  /** What choosing it means, when Claude explained it. */
+  description?: string;
+}
+
+/** One question of an AskUserQuestion call. Claude asks one to four at a time. */
+export interface QuestionItem {
+  /** Very short topic, such as "Library". */
   header?: string;
   question: string;
-  options: string[];
+  options: QuestionOption[];
+  /** More than one option may be chosen. */
   multiSelect: boolean;
-  /** How many questions were asked in total (only the first is shown in the widget). */
-  total: number;
+}
+
+/** A question the agent is currently asking the user. */
+export interface PendingQuestion {
+  /** The questions in the order Claude asked them. Always at least one. */
+  items: QuestionItem[];
   askedAt: number;
+  /**
+   * Hub-internal fingerprint of the AskUserQuestion call, used to match a held request to the
+   * question on screen. Absent for questions known only from a notification, which carry no
+   * options and cannot be answered from a screen.
+   */
+  key?: string;
+  /** Present while the hub is holding the question open, so a screen can answer it. */
+  requestId?: string;
+  /** True once the user answered from a screen. Kept until the agent moves on. */
+  answered?: boolean;
+}
+
+/**
+ * A screen's answer to one question: the chosen options by position in `options`, and any
+ * text the user typed. The hub turns positions into labels using Claude's original question,
+ * so the answer always matches it exactly.
+ */
+export interface QuestionReply {
+  choices: number[];
+  text?: string;
 }
 
 /** Everything a screen needs to draw one agent. */

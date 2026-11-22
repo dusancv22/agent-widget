@@ -181,14 +181,11 @@ describe('holding permission prompts', () => {
     expect(hub.store.get('s1')?.permission?.summary).toBe('Bash: second');
   });
 
-  it('never holds prompts from terminal sessions, questions or plan approvals', async () => {
+  it('never holds prompts from terminal sessions or plan approvals', async () => {
     hub.settings.update({ answerPrompts: true });
     expect((await (await prompt('cli', 'ls', 'cli')).pending).text).toBe('');
 
     const transcript_path = hub.transcript('q', 'claude-vscode');
-    const question = { questions: [{ question: 'Which?', options: [{ label: 'A' }] }] };
-    const asked = await hook(hub, { session_id: 'q', transcript_path, hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: question });
-    expect(asked.text).toBe('');
     const plan = await hook(hub, { session_id: 'q', transcript_path, hook_event_name: 'PermissionRequest', tool_name: 'ExitPlanMode', tool_input: { plan: 'x' } });
     expect(plan.text).toBe('');
     expect(hub.desk.size()).toBe(0);

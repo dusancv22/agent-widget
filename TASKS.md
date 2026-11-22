@@ -74,11 +74,27 @@ These need a person at the screen or a tool that was not running during the buil
 - [x] API: answer a permission request (allow, deny), with stale clicks refused
 - [x] UI: Allow and Deny buttons, and the "You allowed it" / "You denied it" state
 - [x] End-to-end test against the real hub (`scripts/proof/answer-from-widget-proof.mjs`)
-- [ ] Answer a question: options, free text, more than one question
-- [ ] Let the widget take keyboard focus only while a text answer is being typed
+- [x] Test a held question against the VS Code question card (`scripts/proof/held-question-proof.mjs`: six scenarios, all pass)
+- [x] Answer a question: options, free text, more than one question (hub, API, question form, end-to-end scenarios 4 and 5)
+- [x] Let the widget take keyboard focus only while a text answer is being typed (`lendKeyboard` in the shell)
+- [x] Owner: answer a real question in the widget by clicking an option, and once by typing (2026-11-22, both reached Claude from the widget)
+- [ ] Owner: check where keyboard focus goes after sending a typed answer (VS Code, or the taskbar)
 - [x] A setting to turn answering on and off (tray menu and a link under a waiting prompt; off by default)
-- [ ] Answer one real prompt from the widget and check that the VS Code chat hides its own prompt
-- [ ] Tests for the pending-request logic
+- [x] Answer one real prompt from the widget and check that the VS Code chat hides its own prompt (owner, 2026-11-22: five real prompts allowed from the widget)
+- [x] Tests for the pending-request logic (`tests/permissions.test.ts`)
+
+## Fixes from use
+
+- [x] The widget vanished while VS Code windows were switched, and the tray click seemed stuck (owner, 2026-11-22). Chromium's occlusion guess turned off, top of the always-on-top layer claimed again every 15 s, tray click always shows, page reloaded after a crash, window events logged to `~/.agent-widget/widget.log`.
+- [ ] Owner: confirm over the next days that the widget no longer vanishes
+
+## Usage limits (requested 2026-11-22, not started)
+
+Bars in the widget for the subscription limits of Claude and Codex, with their reset times.
+
+- [ ] Codex: read `rate_limits` from the `token_count` lines the watcher already reads (5-hour and weekly window: percentage used, reset time, plan type, credits). Local, nothing new is read or sent.
+- [ ] Claude: decide the source with the owner. Either the usage endpoint behind `/usage`, which needs the hub to read the Claude login token (undocumented, matches `/usage` exactly), or the documented `rate_limits` that Claude Code passes to status-line scripts, which VS Code chats may not run
+- [ ] A compact strip of bars under the header, with "resets in …". Its colours must not be marigold, mint or working blue.
 
 ## Phase 3: hub-run agents
 

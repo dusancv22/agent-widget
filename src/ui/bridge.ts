@@ -26,6 +26,12 @@ export interface DesktopBridge {
   dragMove(): void;
   /** The drag ended. The new position is remembered. */
   dragEnd(): void;
+  /**
+   * Lets the window take keyboard focus (true) while the user types an answer, or makes it
+   * unfocusable again (false) and hands focus back to the window below. The widget never
+   * takes focus by itself otherwise, so it does not interrupt typing in other programs.
+   */
+  keyboard(on: boolean): void;
 }
 
 declare global {

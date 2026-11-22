@@ -83,7 +83,10 @@ describe('reduceClaudeHook', () => {
       { hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: input },
     ]);
     expect(asking.status).toBe('asking');
-    expect(asking.question).toMatchObject({ header: 'Hook', question: 'Which one?', options: ['First', 'Second'], total: 1 });
+    expect(asking.question?.items).toEqual([
+      { header: 'Hook', question: 'Which one?', multiSelect: false, options: [{ label: 'First' }, { label: 'Second' }] },
+    ]);
+    expect(asking.question?.key).toMatch(/^AskUserQuestion:/);
 
     const answered = run([{ hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_use_id: 'q1', tool_input: input }], asking);
     expect(answered.status).toBe('working');

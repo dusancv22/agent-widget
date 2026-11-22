@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type AgentSession, type HubEvent, type HubSettings, type PromptDecision, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
+import { type AgentSession, type HubEvent, type HubSettings, type PromptDecision, type QuestionReply, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
 
-/** Result of answering a held prompt: sent, already settled elsewhere, or failed to send. */
-export type AnswerResult = 'ok' | 'gone' | 'error';
+/**
+ * Result of answering a held prompt or question: sent, already settled elsewhere, answers
+ * that do not fit the question (it stays open), or failed to send.
+ */
+export type AnswerResult = 'ok' | 'gone' | 'invalid' | 'error';
 
 /** A status change the UI may want to react to, for example with a sound. */
 export interface Transition {
@@ -23,6 +26,8 @@ export interface HubView {
   settings: HubSettings;
   /** Answers a permission prompt the hub is holding. */
   answer: (sessionId: string, requestId: string, decision: PromptDecision) => Promise<AnswerResult>;
+  /** Answers a question the hub is holding: one reply per question, in order. */
+  answerQuestion: (sessionId: string, requestId: string, replies: QuestionReply[]) => Promise<AnswerResult>;
   /** Turns answering prompts from screens on or off. */
   setAnswerPrompts: (on: boolean) => void;
 }
@@ -132,12 +137,27 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
     }
   }, []);
 
+  const answerQuestion = useCallback(async (sessionId: string, requestId: string, replies: QuestionReply[]): Promise<AnswerResult> => {
+    try {
+      const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/question`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ requestId, answers: replies }),
+      });
+      if (response.ok) return 'ok';
+      if (response.status === 409) return 'gone';
+      return response.status === 400 ? 'invalid' : 'error';
+    } catch {
+      return 'error';
+    }
+  }, []);
+
   const setAnswerPrompts = useCallback((on: boolean) => {
     setSettings((prev) => ({ ...prev, answerPrompts: on }));
     void fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerPrompts: on }) }).catch(() => undefined);
   }, []);
 
-  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, answer, setAnswerPrompts };
+  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, answer, answerQuestion, setAnswerPrompts };
 }
 
 /**
