@@ -47,6 +47,21 @@ describe('saving and loading the session list', () => {
     expect(loadSessions(path.join(dir, 'missing.json'), now)).toEqual([]);
   });
 
+  it('keeps a saved model and effort only when they look like one', () => {
+    const now = 100 * HOUR;
+    const sessions = [
+      { ...session('good', 'idle', now), model: 'claude-opus-5-5', effort: 'xhigh' },
+      { ...session('object', 'idle', now), model: { toString: 'x' }, effort: 'xhigh' },
+      { ...session('long-effort', 'idle', now), model: 'gpt-6-astra', effort: 'x'.repeat(40) },
+    ];
+    const loaded = parseSessions(JSON.stringify({ version: 1, sessions }), now);
+    expect(loaded.map((s) => [s.id, s.model, s.effort])).toEqual([
+      ['good', 'claude-opus-5-5', 'xhigh'],
+      ['object', undefined, undefined],
+      ['long-effort', 'gpt-6-astra', undefined],
+    ]);
+  });
+
   it('writes the store to disk, including dismissed sessions, and leaves no temporary file', () => {
     const file = path.join(dir, 'state', 'sessions.json');
     const store = new SessionStore();
@@ -131,5 +146,21 @@ describe('ClaudeSource.restore', () => {
     expect(store.get('done')).toMatchObject({ status: 'idle', unread: true });
     expect(store.get('untrusted')).toMatchObject({ status: 'idle', unread: false, transcriptPath: undefined });
     expect(store.get('codex')).toBeUndefined();
+  });
+
+  it('picks up a model switched while the hub was away, and keeps the saved one when the transcript has none', async () => {
+    const root = path.join(dir, 'projects');
+    fs.mkdirSync(path.join(root, 'p'), { recursive: true });
+    const switched = path.join(root, 'p', 'switched.jsonl');
+    fs.writeFileSync(switched, line({ type: 'assistant', effort: 'high', message: { model: 'claude-fable-5-2', stop_reason: 'end_turn' } }));
+    const empty = path.join(root, 'p', 'empty.jsonl');
+    fs.writeFileSync(empty, line({ type: 'user', message: { content: 'hi' } }));
+
+    const now = Date.now();
+    const saved = (id: string, file: string): AgentSession => ({ ...session(id, 'idle', now), transcriptPath: file, model: 'claude-opus-5-5', effort: 'xhigh' });
+    const store = new SessionStore();
+    await new ClaudeSource(store, Date.now, root).restore([saved('switched', switched), saved('empty', empty)]);
+    expect(store.get('switched')).toMatchObject({ model: 'claude-fable-5-2', effort: 'high' });
+    expect(store.get('empty')).toMatchObject({ model: 'claude-opus-5-5', effort: 'xhigh' });
   });
 });

@@ -89,7 +89,11 @@ describe('Claude Code source', () => {
     fs.mkdirSync(path.join(root, 'p'), { recursive: true });
     const inside = path.join(root, 'p', 'a.jsonl');
     const outside = path.join(dir, 'elsewhere.jsonl');
-    const content = `${line({ type: 'user', entrypoint: 'claude-vscode', cwd: 'C:\\x' })}\n${line({ type: 'ai-title', aiTitle: 'From file' })}\n`;
+    const content = [
+      line({ type: 'user', entrypoint: 'claude-vscode', cwd: 'C:\\x' }),
+      line({ type: 'assistant', effort: 'xhigh', message: { model: 'claude-opus-5-5', stop_reason: 'end_turn' } }),
+      line({ type: 'ai-title', aiTitle: 'From file' }),
+    ].join('\n');
     fs.writeFileSync(inside, content);
     fs.writeFileSync(outside, content);
 
@@ -103,8 +107,9 @@ describe('Claude Code source', () => {
     expect(store.get('tricky')?.transcriptPath).toBeUndefined();
 
     await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(store.get('in')).toMatchObject({ title: 'From file', host: 'vscode' });
+    expect(store.get('in')).toMatchObject({ title: 'From file', host: 'vscode', model: 'claude-opus-5-5', effort: 'xhigh' });
     expect(store.get('out')?.title).toBe('p');
+    expect(store.get('out')?.model).toBeUndefined();
     source.dispose();
   });
 
@@ -113,14 +118,14 @@ describe('Claude Code source', () => {
     const project = path.join(root, 'p');
     fs.mkdirSync(project, { recursive: true });
     const head = (cwd: string): string => line({ type: 'user', entrypoint: 'claude-vscode', cwd, message: { content: 'x' } });
-    fs.writeFileSync(path.join(project, 'finished.jsonl'), [head(dir), line({ type: 'assistant', message: { stop_reason: 'end_turn' } })].join('\n'));
+    fs.writeFileSync(path.join(project, 'finished.jsonl'), [head(dir), line({ type: 'assistant', effort: 'high', message: { model: 'claude-fable-5-2', stop_reason: 'end_turn' } })].join('\n'));
     fs.writeFileSync(path.join(project, 'working.jsonl'), [head(dir), line({ type: 'assistant', message: { stop_reason: 'tool_use' } })].join('\n'));
     fs.writeFileSync(path.join(project, 'gone.jsonl'), head(path.join(dir, 'deleted-folder')));
     fs.writeFileSync(path.join(project, 'script.jsonl'), line({ type: 'user', entrypoint: 'sdk-cli', cwd: dir }));
 
     const store = new SessionStore();
     expect(await new ClaudeSource(store, Date.now, root).discover()).toBe(2);
-    expect(store.get('finished')).toMatchObject({ status: 'idle', activity: 'Finished, waiting for you', unread: false });
+    expect(store.get('finished')).toMatchObject({ status: 'idle', activity: 'Finished, waiting for you', unread: false, model: 'claude-fable-5-2', effort: 'high' });
     expect(store.get('working')).toMatchObject({ status: 'working' });
     expect(store.get('gone')).toBeUndefined();
     expect(store.get('script')).toBeUndefined();

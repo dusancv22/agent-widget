@@ -287,6 +287,16 @@ html:not(.in-desktop) .panel {
   text-overflow: ellipsis;
 }
 
+/* The model of the latest reply, on its own line so the project label keeps its room.
+   Neutral ink: colour in a row belongs to status and project. */
+.row__model {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .row__actions {
   display: flex;
   flex-direction: column;
@@ -454,7 +464,8 @@ html:not(.in-desktop) .panel {
   -webkit-box-orient: vertical;
 }
 
-.detail__where {
+.detail__where,
+.detail__model {
   color: var(--ink-faint);
   font-size: 11.5px;
 }

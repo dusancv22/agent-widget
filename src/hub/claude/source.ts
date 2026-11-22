@@ -74,6 +74,8 @@ export class ClaudeSource {
         const session = newSession(transcript.sessionId, 'claude-code', meta.cwd ?? '', transcript.mtimeMs);
         session.transcriptPath = transcript.file;
         session.host = hostFromEntrypoint(meta.entrypoint);
+        session.model = meta.model;
+        session.effort = meta.effort;
         if (meta.title) {
           session.title = meta.title;
           session.titleSource = 'ai';
@@ -103,17 +105,22 @@ export class ClaudeSource {
     for (const session of saved) {
       if (session.provider !== 'claude-code') continue;
       const file = session.transcriptPath && this.isTrustedTranscript(session.transcriptPath) ? session.transcriptPath : undefined;
-      let lastTurn: TranscriptMeta['lastTurn'];
+      let meta: TranscriptMeta = {};
       let quietForMs: number | undefined;
       if (file) {
-        lastTurn = (await readTranscriptMeta(file)).lastTurn;
+        meta = await readTranscriptMeta(file);
         try {
           quietForMs = this.now() - (await fs.promises.stat(file)).mtimeMs;
         } catch {
           quietForMs = undefined;
         }
       }
-      const checked = reconcileRestored({ ...session, transcriptPath: file }, lastTurn, quietForMs, this.now());
+      const checked = reconcileRestored({ ...session, transcriptPath: file }, meta.lastTurn, quietForMs, this.now());
+      // The model may have been switched while the hub was away.
+      if (meta.model) {
+        checked.model = meta.model;
+        checked.effort = meta.effort;
+      }
       if (this.store.restore(checked)) restored += 1;
     }
     return restored;
@@ -172,9 +179,14 @@ export class ClaudeSource {
       const host = prev.host === 'unknown' ? hostFromEntrypoint(meta.entrypoint) : prev.host;
       const title = meta.title ?? prev.title;
       const cwd = prev.cwd || meta.cwd || '';
-      if (host === prev.host && title === prev.title && cwd === prev.cwd) return undefined;
+      // A transcript with no reply yet (a new chat) keeps whatever model was known before.
+      const model = meta.model ?? prev.model;
+      const effort = meta.model ? meta.effort : prev.effort;
+      if (host === prev.host && title === prev.title && cwd === prev.cwd && model === prev.model && effort === prev.effort) return undefined;
       const next = structuredClone(prev);
       next.host = host;
+      next.model = model;
+      next.effort = effort;
       if (meta.title) {
         next.title = meta.title;
         next.titleSource = 'ai';

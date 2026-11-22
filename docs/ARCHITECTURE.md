@@ -76,7 +76,7 @@ A **provider** is an agent product. Each provider has an adapter in the hub that
 
 | Provider | Signal | Adapter |
 |---|---|---|
-| `claude-code` | Hook events over HTTP, plus the transcript file for the title and host | `claude/source.ts` |
+| `claude-code` | Hook events over HTTP, plus the transcript file for the title, host and model | `claude/source.ts` |
 | `codex` | Lines appended to `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, plus `session_index.jsonl` for titles | `codex/watcher.ts` |
 
 A **host** is the program a session runs in. It decides how the widget labels the session and whether it can jump to it.
@@ -90,6 +90,14 @@ A **host** is the program a session runs in. It decides how the widget labels th
 | `codex-desktop`, `codex-vscode`, `codex-cli` | Codex `originator` field | Not yet |
 
 Adding a provider means writing an adapter that calls `store.mutate(...)`. Nothing in the server or the UI needs to change.
+
+### Model and effort
+
+`AgentSession.model` and `effort` hold the model id and reasoning effort as the provider writes them (`claude-opus-5-5`, `xhigh`). The screen turns them into "Opus 5.5 · Extra high" (`modelName` and `effortName` in `src/ui/format.ts`).
+
+- **Claude Code.** No hook carries the model. Every assistant line of the transcript does (`message.model`), and Claude Code adds the effort it asked for (`effort`, with `perTurnEffort` beside it). The hub takes both from the latest reply of the main conversation each time it re-reads the transcript after a hook. Subagent replies (`isSidechain`) are skipped because they often run on another model, and so are Claude Code's own `<synthetic>` messages. A model switched with `/model` shows after the next reply. The `api-request` lines also name a model, but requests Claude Code makes for itself may be among them, so they are not used.
+- **Codex.** Each turn starts with a `turn_context` line carrying `model` and `effort` (also inside `collaboration_mode.settings.reasoning_effort`, which is read when the plain field is missing).
+- Both values are checked against a short id pattern before they are kept, because transcripts and session files are outside input. When the end of a transcript holds no reply (a new chat, or one very large tool result filling the 512 KB the hub reads), the last known model is kept.
 
 ### Why Claude Code uses hooks and Codex uses files
 

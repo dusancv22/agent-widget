@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Host } from '../../shared/types';
-import { clip } from '../text';
+import { clip, effortLevel, modelId } from '../text';
 
 /** Facts read from a Claude Code transcript file (`~/.claude/projects/<project>/<session>.jsonl`). */
 export interface TranscriptMeta {
@@ -16,6 +16,10 @@ export interface TranscriptMeta {
    * when the end of the transcript does not say.
    */
   lastTurn?: 'finished' | 'working';
+  /** Model id of the latest reply in the main conversation, such as `claude-opus-5-5`. */
+  model?: string;
+  /** Reasoning effort of that reply, such as `xhigh`. */
+  effort?: string;
 }
 
 const HEAD_BYTES = 64 * 1024;
@@ -89,12 +93,40 @@ export function parseTranscriptMeta(head: string, tailText: string): TranscriptM
   }
 
   const title = customTitle ?? aiTitle;
+  const reply = lastReplyModel(tailText);
   return {
     title: title ? clip(title, 80) : undefined,
     cwd: jsonStringField(head, 'cwd') ?? jsonStringField(tailText, 'cwd'),
     entrypoint: jsonStringField(head, 'entrypoint') ?? jsonStringField(tailText, 'entrypoint'),
     lastTurn: lastTurnState(tailText),
+    model: reply?.model,
+    effort: reply?.effort,
   };
+}
+
+/**
+ * Finds the model and effort of the latest reply in the main conversation. Each assistant
+ * line names its model (`message.model`), and Claude Code adds the effort it asked for
+ * (`effort`, with `perTurnEffort` beside it). Subagent replies are skipped because they
+ * often use a different model, and so are Claude Code's own `<synthetic>` messages.
+ */
+function lastReplyModel(tailText: string): { model: string; effort?: string } | undefined {
+  const lines = tailText.split('\n');
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? '';
+    if (!line.includes('"type":"assistant"')) continue;
+    let entry: { type?: unknown; isSidechain?: unknown; effort?: unknown; perTurnEffort?: unknown; message?: { model?: unknown } };
+    try {
+      entry = JSON.parse(line) as typeof entry;
+    } catch {
+      continue;
+    }
+    if (entry.type !== 'assistant' || entry.isSidechain === true) continue;
+    const model = modelId(entry.message?.model);
+    if (!model) continue;
+    return { model, effort: effortLevel(entry.effort) ?? effortLevel(entry.perTurnEffort) };
+  }
+  return undefined;
 }
 
 /**

@@ -178,6 +178,14 @@ export interface AgentSession {
   /** Hidden by the user. Any new activity brings the session back. */
   dismissed: boolean;
   transcriptPath?: string;
+  /**
+   * The model that wrote the agent's latest reply, as the provider names it, such as
+   * `claude-opus-5-5` or `gpt-6-astra`. Absent until a reply has been seen. Screens turn it
+   * into a friendly name.
+   */
+  model?: string;
+  /** Reasoning effort of that reply, such as `high` or `xhigh`. Absent when it is not recorded. */
+  effort?: string;
 }
 
 /** Full state sent to a screen when it connects. */

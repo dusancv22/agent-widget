@@ -20,10 +20,24 @@ const id = (n) => `demo0000-0000-4000-8000-00000000000${n}`;
 // The hub only reads transcripts inside Claude Code's own folder, so the stand-ins go in a
 // clearly named sub-folder there. `npm run demo -- clear` deletes it again.
 const transcriptDir = path.join(os.homedir(), '.claude', 'projects', 'agent-widget-demo');
+// One earlier reply per stand-in, so each demo agent shows a model, as real ones do.
+const models = [
+  ['claude-opus-5-5', 'xhigh'],
+  ['claude-sonnet-5-5', 'high'],
+  ['claude-fable-5-2', 'xhigh'],
+  ['claude-opus-5-5', 'medium'],
+  ['claude-haiku-5-5', undefined],
+];
 function transcript(n, title) {
   fs.mkdirSync(transcriptDir, { recursive: true });
   const file = path.join(transcriptDir, `${id(n)}.jsonl`);
-  fs.writeFileSync(file, `${JSON.stringify({ type: 'user', entrypoint: 'claude-vscode', cwd: 'C:\\demo' })}\n${JSON.stringify({ type: 'ai-title', aiTitle: title })}\n`);
+  const [model, effort] = models[(n - 1) % models.length];
+  const lines = [
+    { type: 'user', entrypoint: 'claude-vscode', cwd: 'C:\\demo' },
+    { type: 'assistant', effort, message: { model, stop_reason: 'tool_use' } },
+    { type: 'ai-title', aiTitle: title },
+  ];
+  fs.writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
   return file;
 }
 

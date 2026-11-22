@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentSession } from '../shared/types';
 import type { SessionStore } from './store';
+import { effortLevel, modelId } from './text';
 
 /** Sessions untouched for longer than this are not restored. Matches the store's own limit for idle sessions. */
 const MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -44,6 +45,8 @@ export function parseSessions(text: string, now: number): AgentSession[] {
       permission: entry.permission ? { ...entry.permission, requestId: undefined } : undefined,
       // Lists saved before questions kept all their items have no `items`, so drop those.
       question: Array.isArray(entry.question?.items) && entry.question.items.length > 0 ? { ...entry.question, requestId: undefined } : undefined,
+      model: modelId(entry.model),
+      effort: modelId(entry.model) ? effortLevel(entry.effort) : undefined,
     });
   }
   return sessions;

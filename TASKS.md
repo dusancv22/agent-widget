@@ -99,6 +99,16 @@ Bars in the widget for the subscription limits of Claude and Codex, with their r
 - [ ] Owner: compare the numbers with `/usage` in Claude Code and with the Codex app for a few days
 - [ ] Later, if wanted: the Codex credits balance, and a notice when a limit is close
 
+## Model of each agent (requested 2026-11-22)
+
+Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 · Extra high".
+
+- [x] Claude: `message.model` and `effort` of the latest main-conversation reply in the transcript (subagent replies and `<synthetic>` skipped)
+- [x] Codex: `model` and `effort` of the newest `turn_context` line
+- [x] Shown on its own line under the project on each row (owner's choice over sharing the project line), and in the detail view
+- [ ] Owner: switch a chat's model or effort and check that the widget follows after the next reply
+- [ ] Later, if wanted: show fast mode (`message.usage.speed`; only `standard` has been seen so far)
+
 ## Phase 3: hub-run agents
 
 - [ ] Add the Claude Agent SDK and run one session from the hub

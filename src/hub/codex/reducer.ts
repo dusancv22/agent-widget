@@ -1,6 +1,6 @@
 import type { AgentSession, Host, Step } from '../../shared/types';
 import { finishRunningSteps, newSession, setStatus, upsertStep } from '../session';
-import { clip, fileName, firstLine, str, tail } from '../text';
+import { clip, effortLevel, fileName, firstLine, modelId, str, tail } from '../text';
 
 /**
  * One line of a Codex session file (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`).
@@ -55,6 +55,7 @@ function codexHost(originator: string | undefined): Host {
  * "running" step: the activity line shows the latest finished step or commentary instead.
  */
 export function reduceCodexLine(prev: AgentSession, line: CodexLine, now: number): AgentSession {
+  if (line.type === 'turn_context' && line.payload) return applyTurnContext(prev, line.payload);
   if (line.type !== 'event_msg' || !line.payload) return prev;
   const payload = line.payload;
   const kind = str(payload, 'type');
@@ -91,6 +92,20 @@ export function reduceCodexLine(prev: AgentSession, line: CodexLine, now: number
 
   session.updatedAt = now;
   return session;
+}
+
+/**
+ * Codex writes a `turn_context` line at the start of every turn with the model and reasoning
+ * effort it will use. The effort is also kept inside the collaboration-mode settings, which
+ * is read when the plain field is missing. The line is not activity, so `updatedAt` is left alone.
+ */
+function applyTurnContext(prev: AgentSession, payload: Record<string, unknown>): AgentSession {
+  const model = modelId(payload.model);
+  if (!model) return prev;
+  const mode = payload.collaboration_mode as { settings?: unknown } | undefined;
+  const effort = effortLevel(payload.effort) ?? effortLevel(str(mode?.settings, 'reasoning_effort'));
+  if (model === prev.model && effort === prev.effort) return prev;
+  return { ...prev, model, effort };
 }
 
 function applyItem(session: AgentSession, item: Record<string, unknown>, ordinal: number, now: number): void {

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { type AgentSession, type TaskItem, isYourTurn } from '../shared/types';
 import { canOpen } from './bridge';
-import { hostLabel, whereLabel } from './format';
+import { effortName, hostLabel, modelName, modelTooltip, whereLabel } from './format';
 import { Icon, StepIcon, StepState } from './icons';
 import type { Look } from './appearance';
 import { AttentionBlock, ProjectSwatch, type PromptActions, StatusLine, TaskRuler, stateClasses } from './SessionRow';
@@ -46,6 +46,12 @@ export function SessionDetail({ session, look, prompt, now, onBack, onOpen, onDi
             <ProjectSwatch colour={look.colour} />
             {whereLabel(session)}
           </p>
+          {session.model && (
+            <p className="detail__model" title={modelTooltip(session)}>
+              {modelName(session.model)}
+              {session.effort && `, ${effortName(session.effort).toLowerCase()} effort`}
+            </p>
+          )}
         </div>
       </div>
 

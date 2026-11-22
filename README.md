@@ -23,7 +23,7 @@ The idea comes from a short demo video of a tool called "Agent Huddle" (see [doc
 
 Version 0.1.0 covers **monitoring**:
 
-- one row per agent: title, current activity, plan progress, project and host
+- one row per agent: title, current activity, plan progress, project and host, and the model with its reasoning effort (such as "Opus 5.5 · Extra high")
 - a detail view: the agent's plan, its latest steps, its last shell command and output
 - agents waiting for permission or asking a question are pinned to the top, with the command or question shown
 - agents that have finished are pinned below those until you look at them

@@ -203,7 +203,7 @@ export class CodexWatcher {
 
   private applyLines(sessionId: string, lines: string[]): void {
     for (const raw of lines) {
-      if (!raw.includes('"event_msg"')) continue;
+      if (!raw.includes('"event_msg"') && !raw.includes('"turn_context"')) continue;
       let line: CodexLine;
       try {
         line = JSON.parse(raw) as CodexLine;

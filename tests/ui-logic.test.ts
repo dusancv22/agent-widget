@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newSession, setStatus } from '../src/hub/session';
 import type { AgentSession, SessionStatus } from '../src/shared/types';
-import { attentionLabel, hash, hostLabel, since, whereLabel } from '../src/ui/format';
+import { attentionLabel, effortName, hash, hostLabel, modelLabel, modelName, modelTooltip, since, whereLabel } from '../src/ui/format';
 import { orderSessions } from '../src/ui/hub';
 
 function session(id: string, status: SessionStatus, startedAt: number, statusSince = startedAt): AgentSession {
@@ -48,6 +48,37 @@ describe('format helpers', () => {
     expect(attentionLabel(session('a', 'needs_permission', 1))).toBe('Needs your permission');
     expect(attentionLabel(session('a', 'asking', 1))).toBe('Has a question for you');
     expect(attentionLabel(session('a', 'working', 1))).toBeUndefined();
+  });
+
+  it('names models the way people say them', () => {
+    expect(modelName('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(modelName('claude-fable-5-2')).toBe('Fable 5.2');
+    expect(modelName('claude-sonnet-4-5-20250929')).toBe('Sonnet 4.5');
+    expect(modelName('claude-3-5-sonnet-20241022')).toBe('Sonnet 3.5');
+    expect(modelName('claude-opus-4-1-20250805')).toBe('Opus 4.1');
+    expect(modelName('claude-sonnet-4')).toBe('Sonnet 4');
+    expect(modelName('us.anthropic.claude-opus-4-1-20250805-v1:0')).toBe('Opus 4.1');
+    expect(modelName('claude-opus-4-1@20250805')).toBe('Opus 4.1');
+    expect(modelName('claude-opus-4-6[1m]')).toBe('Opus 4.6');
+    expect(modelName('gpt-6-astra')).toBe('GPT-6 Astra');
+    expect(modelName('gpt-5.1-codex-max')).toBe('GPT-5.1 Codex Max');
+    expect(modelName('gpt-4o')).toBe('GPT-4o');
+    // Anything else is shown exactly as the provider wrote it.
+    expect(modelName('codex-auto-review')).toBe('codex-auto-review');
+    expect(modelName('o3')).toBe('o3');
+    expect(modelName('claude-v2.1')).toBe('claude-v2.1');
+  });
+
+  it('names effort levels and puts the label together', () => {
+    expect(effortName('xhigh')).toBe('Extra high');
+    expect(effortName('medium')).toBe('Medium');
+    expect(effortName('turbo')).toBe('Turbo');
+    const base = newSession('m', 'claude-code', 'C:\\repos\\Demo', 1);
+    expect(modelLabel(base)).toBeUndefined();
+    expect(modelTooltip(base)).toBeUndefined();
+    expect(modelLabel({ model: 'claude-opus-5-5', effort: 'xhigh' })).toBe('Opus 5.5 · Extra high');
+    expect(modelLabel({ model: 'claude-haiku-5-5' })).toBe('Haiku 5.5');
+    expect(modelTooltip({ model: 'claude-opus-5-5', effort: 'xhigh' })).toBe('claude-opus-5-5, effort xhigh');
   });
 
   it('gives the same number for the same id, so a character never changes', () => {

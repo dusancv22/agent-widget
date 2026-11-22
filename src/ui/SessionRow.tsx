@@ -3,7 +3,7 @@ import { type AgentSession, type PromptDecision, type QuestionReply, type TaskIt
 import type { Look } from './appearance';
 import { canOpen } from './bridge';
 import type { AnswerResult } from './hub';
-import { attentionLabel, hostLabel, since, whereLabel, yourTurnLabel } from './format';
+import { attentionLabel, hostLabel, modelLabel, modelTooltip, since, whereLabel, yourTurnLabel } from './format';
 import { Icon, StepState } from './icons';
 import { QuestionForm } from './QuestionForm';
 import { isAnswerable } from './questions';
@@ -195,6 +195,7 @@ export interface SessionRowProps {
 
 /** One agent in the list. */
 export function SessionRow({ session, look, prompt, now, onSelect, onOpen, onDismiss }: SessionRowProps): ReactElement {
+  const model = modelLabel(session);
   return (
     <li className={stateClasses('row', session)}>
       <div className="row__line">
@@ -210,6 +211,11 @@ export function SessionRow({ session, look, prompt, now, onSelect, onOpen, onDis
                 {whereLabel(session)}
               </span>
             </span>
+            {model && (
+              <span className="row__model" title={modelTooltip(session)}>
+                {model}
+              </span>
+            )}
           </span>
         </button>
         <span className="row__actions">
