@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PermissionDesk } from './claude/permissions';
 import { ClaudeSource, DISCOVERY_WINDOW_MS, FIRST_RUN_DISCOVERY_WINDOW_MS } from './claude/source';
-import { CodexWatcher } from './codex/watcher';
+import { CodexWatcher, codexHome } from './codex/watcher';
 import { hubHome, hubUrl, isOurHub, loadConfig, logPath, sessionsPath } from './config';
 import { SessionPersister, loadSessions } from './persist';
 import { deriveActivity, setStatus } from './session';
 import { HubServer } from './server';
 import { SettingsStore, settingsPath } from './settings';
 import { SessionStore } from './store';
+import { UsageMonitor } from './usage/monitor';
 
 /** The log file is cleared at start-up once it grows past this size. */
 const MAX_LOG_BYTES = 1024 * 1024;
@@ -38,6 +39,7 @@ async function main(): Promise<void> {
   const settings = new SettingsStore(settingsPath());
   const permissions = new PermissionDesk(store, settings, (id) => claude.hostOf(id), log);
   settings.on('change', (next) => log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`));
+  const usage = new UsageMonitor({ codexHome: codexHome(), log });
   /** No saved list yet means this is the first start (or the first after this feature arrived). */
   const firstRun = !fs.existsSync(sessionsPath());
 
@@ -48,6 +50,7 @@ async function main(): Promise<void> {
     log(`stopping (${reason})`);
     // Let go of held prompts first, so Claude Code is not left waiting on a closed hub.
     permissions.dispose();
+    usage.dispose();
     persister.flush();
     claude.dispose();
     codex.stop();
@@ -66,6 +69,7 @@ async function main(): Promise<void> {
     onShutdown: () => shutdown('requested over the API'),
     permissions,
     settings,
+    usage,
   });
 
   try {
@@ -99,6 +103,7 @@ async function main(): Promise<void> {
   const codexFound = codex.start();
   persister.start();
   persister.flush();
+  usage.start();
   log(`answering prompts from screens is ${settings.get().answerPrompts ? 'on' : 'off'}`);
   log(`restored ${restored} saved session(s), found ${discovered} more recent Claude Code session(s); Codex ${codexFound ? 'is being watched' : 'was not found'}`);
 

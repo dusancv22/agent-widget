@@ -181,10 +181,43 @@ export interface AgentSession {
 }
 
 /** Full state sent to a screen when it connects. */
+/** One limit of a subscription plan, such as the current five-hour window or week. */
+export interface UsageLimit {
+  /**
+   * What the limit is, for logic: `session` (the five-hour window), `weekly_all`,
+   * `weekly_scoped` (one model), or another kind the service reports.
+   */
+  kind: string;
+  /** Short name for the screen, such as "5 hours", "Week" or "Week, Fable". */
+  label: string;
+  /** Share used, from 0 to 100. It can pass 100 when extra usage is allowed. */
+  percent: number;
+  /** When the window starts over, in milliseconds since 1970. Absent when not known. */
+  resetsAt?: number;
+  /** How close to the limit the service considers this: `normal`, `warning` or `critical`. */
+  severity?: string;
+}
+
+/** Where a provider's usage numbers came from. */
+export type UsageSource = 'claude-usage-api' | 'claude-app' | 'codex-sessions';
+
+/** The plan limits of one provider, as last seen by the hub. */
+export interface ProviderUsage {
+  provider: 'claude' | 'codex';
+  /** Plan name, such as "Max 20x" or "Plus". */
+  plan?: string;
+  limits: UsageLimit[];
+  source: UsageSource;
+  /** When these numbers were true, in milliseconds since 1970. */
+  observedAt: number;
+}
+
 export interface HubState {
   hubVersion: string;
   sessions: AgentSession[];
   settings: HubSettings;
+  /** Plan limits of Claude and Codex, for the providers whose numbers are known. */
+  usage: ProviderUsage[];
 }
 
 /** Messages on the live event stream (`GET /api/events`, Server-Sent Events). */
@@ -192,7 +225,8 @@ export type HubEvent =
   | { type: 'snapshot'; state: HubState }
   | { type: 'session'; session: AgentSession }
   | { type: 'removed'; id: string }
-  | { type: 'settings'; settings: HubSettings };
+  | { type: 'settings'; settings: HubSettings }
+  | { type: 'usage'; usage: ProviderUsage[] };
 
 /** Answer a screen can give to a held permission prompt. */
 export type PromptDecision = 'allow' | 'deny';

@@ -89,13 +89,15 @@ These need a person at the screen or a tool that was not running during the buil
 - [x] The widget vanished while VS Code windows were switched, and the tray click seemed stuck (owner, 2026-11-22). Chromium's occlusion guess turned off, top of the always-on-top layer claimed again every 15 s, tray click always shows, page reloaded after a crash, window events logged to `~/.agent-widget/widget.log`.
 - [ ] Owner: confirm over the next days that the widget no longer vanishes
 
-## Usage limits (requested 2026-11-22, not started)
+## Usage limits (requested 2026-11-22)
 
 Bars in the widget for the subscription limits of Claude and Codex, with their reset times.
 
-- [ ] Codex: read `rate_limits` from the `token_count` lines the watcher already reads (5-hour and weekly window: percentage used, reset time, plan type, credits). Local, nothing new is read or sent.
-- [ ] Claude: decide the source with the owner. Either the usage endpoint behind `/usage`, which needs the hub to read the Claude login token (undocumented, matches `/usage` exactly), or the documented `rate_limits` that Claude Code passes to status-line scripts, which VS Code chats may not run
-- [ ] A compact strip of bars under the header, with "resets in …". Its colours must not be marigold, mint or working blue.
+- [x] Codex: `rate_limits` from the newest `token_count` line in the session files (5-hour and weekly window, reset times, plan)
+- [x] Claude: the usage endpoint behind `/usage` with Claude Code's login token, and the Claude app's `plan-usage-history.json` as the fallback (owner's choice, "both")
+- [x] A strip of bars at the bottom of the panel with "resets in …", hidden with the gauge button. Neutral bars, coral near the limit.
+- [ ] Owner: compare the numbers with `/usage` in Claude Code and with the Codex app for a few days
+- [ ] Later, if wanted: the Codex credits balance, and a notice when a limit is close
 
 ## Phase 3: hub-run agents
 

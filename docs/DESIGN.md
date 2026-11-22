@@ -155,6 +155,10 @@ The desktop shortcut and the tray use the box character standing on a blueprint 
 - `assets/icon-small.svg` is used for 16 to 32 px, which covers the tray and small Explorer views. It drops the grid, the orbit and the glow, draws the figure larger with heavier lines, and sets the eyes wider so they stay two dots at 16 px.
 - `npm run icons` renders both into `assets/icon.ico` (10 sizes), `assets/icon.png` and the tray images at 100, 150 and 200 % scaling. Edit the SVGs, never the rendered files.
 
+## Plan usage
+
+A quiet strip at the bottom of the panel, on the sunken background, so it never competes with the agents. One line per limit: name, a thin bar, the share used in tabular figures, and when it starts over. Bars are neutral (`--ink-soft`). They turn coral (`--fail`) from 80%, or when the service calls it a warning, and at 100% the figure turns coral too. They never use marigold, mint or working blue. Old numbers get a short note on the provider's line instead of a different colour.
+
 ## Things to keep in mind when changing the UI
 
 - Do not give marigold, mint or blue a second meaning. Project colours must stay clearly different from all three.

@@ -49,6 +49,9 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `claude/hooks-installer.ts` | Adds and removes the hooks in Claude Code's settings. |
 | `codex/watcher.ts` | Codex adapter: follows Codex session files. |
 | `codex/reducer.ts` | What each line of a Codex session file means. Pure function. |
+| `usage/monitor.ts` | `UsageMonitor`: keeps the plan usage of Claude and Codex and announces changes. |
+| `usage/claude.ts` | Claude plan usage: the usage endpoint behind `/usage`, with the Claude app's own record as the fallback. |
+| `usage/codex.ts` | Codex plan usage, from the `rate_limits` in its session files. |
 
 ### Screens
 
@@ -180,6 +183,16 @@ The proof that this is safe is in [PROOF-TEST.md](PROOF-TEST.md), sections 10 to
 
 **Typing an answer.** The widget window never takes keyboard focus, so clicking it does not interrupt typing elsewhere. A typed answer is the one exception. Clicking **Type your own answer**, or the text box, asks the shell to make the window focusable and focus it (`lendKeyboard` in `src/desktop/main.ts`). Sending, Escape, or clicking anywhere else makes it unfocusable again, and after sending, focus goes back to the window below. On Windows, making a window focusable also puts it in the taskbar, so the shell takes it out again straight away.
 
+### Plan usage
+
+The widget shows how much of each subscription's limits is used, and when each window starts over. Screens get the numbers in the snapshot (`usage`) and in `usage` events, like everything else.
+
+- **Claude.** Every 3 minutes the hub asks the endpoint that Claude Code's own `/usage` reads, `GET https://api.anthropic.com/api/oauth/usage`, with the login token Claude Code keeps in `~/.claude/.credentials.json` and the header `anthropic-beta: oauth-2025-04-20`. The answer has a `limits` list with `kind` (`session` is the five-hour window, then `weekly_all`, and `weekly_scoped` for one model), `percent`, `resets_at`, `severity` and `is_active`. Older answers have named windows (`five_hour`, `seven_day`, …), which are read when the list is missing. A model's own limit that is not in force is left out. The endpoint is not a published API, so the answer is read defensively. The path and header were taken from Claude Code itself (see [PROOF-TEST.md](PROOF-TEST.md), section 14).
+- **The token.** The hub only reads it. It never refreshes it, because a refresh replaces the refresh token and could sign Claude Code out. A token that has expired, or expires within a minute, is not used: the hub waits for Claude Code to renew it. The token goes to that one address over HTTPS and is never logged, stored or sent to a screen.
+- **Fallback.** Without a usable token, or when the endpoint fails, the hub reads the Claude app's record, `%APPDATA%\Claude\plan-usage-history.json`, if it is newer than the last endpoint answer. It holds samples with the five-hour and seven-day percentages and no reset times. Otherwise the last numbers stay, with their time. After "too many requests" the hub skips four rounds.
+- **Codex.** Every minute the hub looks at the end of the five most recently changed session files for the newest `token_count` line. Its `rate_limits` carry the five-hour (`primary`) and weekly (`secondary`) windows, their reset times and the plan. Files that have not changed are not read again. The numbers are as of the last Codex reply.
+- **On screen.** A strip at the bottom of the panel shows one line per limit: a bar, the share used and the reset ("in 2 h 14 min", or the weekday and time when it is a day or more away). A window whose reset time has passed since the numbers were taken shows 0% and "started over". Old numbers get a note ("as of the last task, 6 days ago"). The gauge button in the header hides the strip.
+
 ### Surviving a restart
 
 The list lives in memory, so without help a restart of the hub (an update, a reboot, a crash) would forget every chat that is open but quiet. To prevent that, the store is written to `~/.agent-widget/sessions.json` at most every 1.5 seconds after a change, and once more on shutdown. The file is written under a temporary name and renamed.
@@ -204,7 +217,7 @@ The server listens on `127.0.0.1:47615` only.
 |---|---|---|
 | `GET /api/health` | None | Tells a caller that a hub is running. Returns name, version and process id. With `?nonce=<hex>` it also returns a proof that the process holds the token. |
 | `POST /hooks/claude` | Token | Receives one Claude Code hook event. Always answers `200` with an empty body. |
-| `GET /api/state` | Token | The current list of sessions. |
+| `GET /api/state` | Token | The current list of sessions, the settings and the plan usage. |
 | `GET /api/events` | Token | Live stream (Server-Sent Events): a `snapshot`, then `session` and `removed` messages. |
 | `GET /api/stats` | Token | Counters: hooks received, by event, connected screens. |
 | `POST /api/sessions/:id/dismiss` | Token | Hides a session. |
@@ -236,6 +249,7 @@ The hub handles sensitive data (shell commands and their output) and, in a later
 - **No caching.** API responses are marked `no-store`.
 - **Electron.** The page runs sandboxed with context isolation and no Node access. It can call a fixed handful of functions (resize, open a session, hide, and the three drag calls). The shell accepts them only from the hub's page in the widget's main frame and checks every argument. Navigation and redirects away from the hub, new windows and all permission requests are refused. A folder path from the page is only used if it is on a local drive.
 - **A fault does not stop the hub.** Unexpected errors are written to the log and the hub keeps running.
+- **One outgoing request.** The hub's only connection to the internet is the plan usage request to `api.anthropic.com` every 3 minutes, carrying the Claude login token (see "Plan usage"). The token is read from Claude Code's credentials file each time, and never refreshed, logged, stored or passed to a screen. Without that file the hub makes no outgoing request at all.
 
 The token is stored in plain text in two files in the user's profile: `~/.agent-widget/config.json` and, inside the hook entries, `~/.claude/settings.json`. Anything running as the same Windows user can read both. That is accepted: such a program could already read the transcripts directly. To replace the token, delete `config.json`, start the hub and run `npm run hooks:install`.
 

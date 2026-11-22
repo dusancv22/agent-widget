@@ -215,6 +215,20 @@ The widget was captured on screen during both holds. The waiting chat moved to t
 
 **Owner check in a real VS Code chat (2026-11-22).** The owner answered two real questions in the widget. The first was answered by clicking an option, the second by typing "probably both" into **Type your own answer**. Both reached Claude, and the hub log records both as answered from a screen. The first attempt found the six-second notice problem listed in the review table below; after the fix, the form stayed up until answered.
 
+## 14. Plan usage
+
+**Question.** Where can the widget get the plan limits of Claude and Codex, with reset times, and do the numbers it shows match?
+
+**Claude, how.** The VS Code extension's Claude Code binary (2.1.330) was searched for the request behind `/usage`. It asks `/api/oauth/usage` on Anthropic's API with the login token and the header `anthropic-beta: oauth-2025-04-20`. Its own descriptions say to classify each row on its `kind` (`session`, `weekly_all`, `weekly_scoped`), never on a label. One request was then made the same way, on 2026-11-22, with the owner's agreement. Only the field names of the credentials file and the usage numbers were printed, never the token.
+
+**Claude, result.** HTTP 200. The `limits` list held `weekly_all` at 27% (resets 2026-11-26 07:00 UTC, severity normal) and `weekly_scoped` for Fable at 21%, marked not in force. The older field `seven_day` agreed at 27%, and `five_hour` was empty. The widget showed "Claude Max 20x, Week 27%, Thu 08:00" (local time, one hour ahead of UTC).
+
+**The Claude app's record.** `%APPDATA%\Claude\plan-usage-history.json` holds samples of the form `{ t, org, u: { fh, sd } }`: the five-hour and seven-day percentages, without reset times. Its newest sample said 22% for the week, written about three hours before the endpoint said 27%. That makes it a usable fallback, not a replacement.
+
+**Codex.** The session files hold `token_count` lines with `rate_limits`: `primary` (300-minute window) and `secondary` (10,080 minutes, a week), each with `used_percent` and `resets_at` in seconds, plus `plan_type` and a credits balance. The newest one on this machine was six days old (Plus, 5 hours at 100%, week at 62%). Both windows had reset since, so the widget shows 0% with "started over" and "as of the last task, 6 days ago".
+
+**Tests.** `tests/usage.test.ts` covers reading the login (expired tokens are not used), both forms of the endpoint's answer, the token staying out of errors and log lines, the fallback order, waiting after "too many requests", the Codex lines and files, and how a limit is drawn.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
@@ -222,6 +236,7 @@ The widget was captured on screen during both holds. The waiting chat moved to t
 | Where keyboard focus goes after a typed answer is sent | Clicking and typing were confirmed by the owner. On release, Windows may give focus to the next window in the stacking order, which for an always-on-top window can be the taskbar instead of VS Code. | Send a typed answer from the widget and see whether the cursor is back in VS Code. If not, the shell must remember and restore the window that had focus. |
 | Whether the widget always repaints at once, and never vanishes while VS Code windows are switched | Two of four captures showed an older picture (section 11), and the owner saw the widget vanish while switching VS Code windows (2026-11-22). Background throttling and Chromium's occlusion guess are now off, the shell claims the top again every 15 seconds (tested: back on top 8 s after being pushed out of the layer), and a tray click always brings it back. The vanishing was not reproduced on demand, so the cause is likely but not proven. | Keep using it. If it vanishes again, note the time and look at `~/.agent-widget/widget.log`. |
 | A held prompt in a terminal session | Not tested, so the hub does not hold prompts from terminal sessions. | A manual test in an interactive terminal. |
+| Plan usage over time | The numbers were checked once against the endpoint's own answer. Whether they keep matching `/usage` in Claude Code and the Codex app over days, and how often the endpoint may be asked, was not observed. | Compare the strip with `/usage` now and then. The hub logs when it switches between the endpoint and the Claude app's record. |
 | Codex seen live | The Codex adapter was written from session files recorded by the Codex desktop app (0.169) and is tested against synthetic files. No Codex session ran during the build. | Start a Codex task and check that a row appears and follows it. |
 | The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. With answering on, check that its own prompt and question card still appear while the widget can answer them: the hub holds prompts from the Claude app on the same assumption as VS Code, which the proofs did not cover. |
 | Jump with several VS Code windows where another window was used last | The link is handled by the window used last. The widget brings the right window forward first, which worked in the one case tested. | Use a chat in window A, then click the arrow of a chat that belongs to window B. |

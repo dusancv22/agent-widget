@@ -8,6 +8,7 @@ import { SessionDetail } from './SessionDetail';
 import { type PromptActions, SessionRow } from './SessionRow';
 import { Solid } from './Solid';
 import { playAttention, playDone } from './sounds';
+import { UsageStrip } from './UsageStrip';
 
 /** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
 const STAGE_PADDING = 12;
@@ -23,6 +24,7 @@ export function App(): ReactElement {
   // Used for screenshots today, and for links from notifications later.
   const query = useRef(new URLSearchParams(window.location.search)).current;
   const [soundOn, setSoundOn] = useStoredFlag('aw.sound', true);
+  const [usageOn, setUsageOn] = useStoredFlag('aw.usage', true);
   const [storedCollapsed, setCollapsed] = useStoredFlag('aw.collapsed', false);
   const [viewOverride, setViewOverride] = useState(query.get('view') ?? (query.has('open') ? 'list' : undefined));
   const collapsed = viewOverride ? viewOverride === 'strip' : storedCollapsed;
@@ -150,6 +152,18 @@ export function App(): ReactElement {
             >
               <Icon name={soundOn ? 'soundOn' : 'soundOff'} />
             </button>
+            {hub.usage.length > 0 && (
+              <button
+                type="button"
+                className="tool"
+                onClick={() => setUsageOn(!usageOn)}
+                title={usageOn ? 'Hide plan usage' : 'Show plan usage'}
+                aria-label={usageOn ? 'Hide plan usage' : 'Show plan usage'}
+                aria-pressed={usageOn}
+              >
+                <Icon name="gauge" />
+              </button>
+            )}
             <button type="button" className="tool" onClick={() => collapse(true)} title="Shrink to a strip" aria-label="Shrink to a strip">
               <Icon name="collapse" />
             </button>
@@ -195,6 +209,8 @@ export function App(): ReactElement {
             </ul>
           )}
         </div>
+
+        {usageOn && <UsageStrip usage={hub.usage} now={now} />}
 
         {inDesktop && (
           <div

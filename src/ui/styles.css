@@ -1091,3 +1091,103 @@ html:not(.in-desktop) .panel {
   outline: none;
   border-color: var(--signal);
 }
+/* ---------- Plan usage ---------- */
+
+/* Sits under the list and above the grip. Never shrinks: the list scrolls instead. */
+.usage {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--line);
+  background: var(--panel-sunk);
+}
+
+.usage__provider {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.usage__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.usage__name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.usage__plan {
+  color: var(--ink-soft);
+}
+
+.usage__note {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.usage__empty {
+  color: var(--ink-faint);
+  font-size: 11px;
+}
+
+.usage__limit {
+  display: grid;
+  grid-template-columns: 74px 1fr 34px 82px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.usage__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage__bar {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(233, 239, 246, 0.1);
+  overflow: hidden;
+}
+
+/* Neutral by default. Never marigold, mint or working blue: those mean agent states. */
+.usage__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--ink-soft);
+}
+
+.usage__limit--high .usage__fill,
+.usage__limit--full .usage__fill {
+  background: var(--fail);
+}
+
+.usage__pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.usage__limit--full .usage__pct {
+  color: var(--fail);
+}
+
+.usage__reset {
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

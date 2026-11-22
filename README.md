@@ -64,6 +64,7 @@ To have it start when you sign in to Windows, right-click the tray icon and tick
   - A permission prompt shows **Allow** and **Deny**.
   - A question shows every question Claude asked, with its options. With one question and a single choice, clicking an option sends it. Otherwise pick an answer for each question, then click **Send answers**. **Type your own answer** opens a text box: the widget takes keyboard focus only while you type there, and gives it back when you send, press Escape or click elsewhere.
   - Plan approvals and terminal sessions are still answered in the chat.
+- **Plan usage:** the strip at the bottom shows how much of your Claude and Codex plan limits is used, and when each one starts over. A bar turns coral close to the limit. Claude's numbers are the ones `/usage` shows, read every 3 minutes with your Claude login. The token is only sent to Anthropic, never logged or stored. When that is not possible, the Claude app's own record is used. Codex's numbers come from its session files and are as of your last Codex task. The gauge button in the header hides the strip.
 - **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
 - **See details:** click a row. The back arrow returns to the list.
 - **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.

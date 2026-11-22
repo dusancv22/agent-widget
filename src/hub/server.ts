@@ -9,6 +9,7 @@ import { CLAUDE_HOOK_PATH, HOOK_EVENTS } from './claude/hooks-installer';
 import { TOKEN_COOKIE, TOKEN_HEADER, type HubConfig, hubProof } from './config';
 import { DEFAULT_SETTINGS, type SettingsStore } from './settings';
 import type { SessionStore } from './store';
+import type { UsageMonitor } from './usage/monitor';
 
 /** Largest hook body the hub will parse. Tool results can carry whole files. */
 const MAX_HOOK_BODY = 16 * 1024 * 1024;
@@ -64,6 +65,8 @@ export interface HubServerOptions {
   permissions?: PermissionDesk;
   /** The user's settings. Without it, the defaults apply and cannot be changed. */
   settings?: SettingsStore;
+  /** Plan usage of Claude and Codex. Without it, screens get an empty list. */
+  usage?: UsageMonitor;
 }
 
 /** Counters that show whether events are arriving. Read by `hub:status` and the proof test. */
@@ -105,6 +108,7 @@ export class HubServer {
     options.store.on('session', (session) => this.queueSession(session));
     options.store.on('removed', (id) => this.broadcast({ type: 'removed', id }));
     options.settings?.on('change', (settings) => this.broadcast({ type: 'settings', settings }));
+    options.usage?.on('change', (usage) => this.broadcast({ type: 'usage', usage }));
   }
 
   /** Starts listening on 127.0.0.1. Rejects when the port is taken. */
@@ -308,7 +312,7 @@ export class HubServer {
   }
 
   private state(): HubState {
-    return { hubVersion: this.options.version, sessions: this.options.store.visible(), settings: this.settings() };
+    return { hubVersion: this.options.version, sessions: this.options.store.visible(), settings: this.settings(), usage: this.options.usage?.get() ?? [] };
   }
 
   private settings(): HubSettings {

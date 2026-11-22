@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type AgentSession, type HubEvent, type HubSettings, type PromptDecision, type QuestionReply, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
+import { type AgentSession, type HubEvent, type HubSettings, type PromptDecision, type ProviderUsage, type QuestionReply, type SessionStatus, isYourTurn, needsAttention } from '../shared/types';
 
 /**
  * Result of answering a held prompt or question: sent, already settled elsewhere, answers
@@ -24,6 +24,8 @@ export interface HubView {
   markSeen: (id: string) => void;
   /** The user's settings, as kept by the hub. */
   settings: HubSettings;
+  /** Plan usage of Claude and Codex, for the providers whose numbers are known. */
+  usage: ProviderUsage[];
   /** Answers a permission prompt the hub is holding. */
   answer: (sessionId: string, requestId: string, decision: PromptDecision) => Promise<AnswerResult>;
   /** Answers a question the hub is holding: one reply per question, in order. */
@@ -44,6 +46,7 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
   const [sessions, setSessions] = useState<Map<string, AgentSession>>(new Map());
   const [connected, setConnected] = useState(false);
   const [settings, setSettings] = useState<HubSettings>({ answerPrompts: false });
+  const [usage, setUsage] = useState<ProviderUsage[]>([]);
   const statuses = useRef(new Map<string, SessionStatus>());
   const notify = useRef(onTransition);
   notify.current = onTransition;
@@ -58,8 +61,11 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
         statuses.current = new Map(event.state.sessions.map((s) => [s.id, s.status]));
         setSessions(new Map(event.state.sessions.map((s) => [s.id, s])));
         if (event.state.settings) setSettings(event.state.settings);
+        setUsage(Array.isArray(event.state.usage) ? event.state.usage : []);
       } else if (event.type === 'settings') {
         setSettings(event.settings);
+      } else if (event.type === 'usage') {
+        setUsage(Array.isArray(event.usage) ? event.usage : []);
       } else if (event.type === 'session') {
         const { session } = event;
         const from = statuses.current.get(session.id);
@@ -157,7 +163,7 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
     void fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerPrompts: on }) }).catch(() => undefined);
   }, []);
 
-  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, answer, answerQuestion, setAnswerPrompts };
+  return { sessions: orderSessions([...sessions.values()]), connected, dismiss, markSeen, settings, usage, answer, answerQuestion, setAnswerPrompts };
 }
 
 /**

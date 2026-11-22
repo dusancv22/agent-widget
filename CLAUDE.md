@@ -4,7 +4,7 @@ An always-on-top Windows widget that shows what AI coding agents (Claude Code, C
 
 ## Layout
 
-- `src/hub/`: background Node process that owns all state (HTTP server, session store, provider adapters, hook installer, CLI)
+- `src/hub/`: background Node process that owns all state (HTTP server, session store, provider adapters, hook installer, plan usage, CLI)
 - `src/ui/`: React web UI, served by the hub from `dist/ui`
 - `src/desktop/`: Electron shell (window, tray, opening VS Code)
 - `src/shared/types.ts`: types used by both the hub and the UI. No Node or browser imports here.
@@ -37,6 +37,7 @@ To look at the UI without a person at the screen: quit the widget, then `node sc
 5. **Never expose the hub beyond the loopback address** as a shortcut for phone access. That phase has its own security design.
 6. **Each status colour has one meaning in the UI**: marigold is "blocked on you", mint is "finished, your turn", blue is "working". Only agents in the first two states change position. Character colour means the project (`src/ui/appearance.ts`), and no project colour may resemble a status colour. See `docs/DESIGN.md`.
 7. **A permission prompt belongs to one tool call.** Do not clear `permission` or `question` on unrelated events. The rules and their reasons are in `docs/ARCHITECTURE.md` under "The session model", and `tests/status-rules.test.ts` holds them in place.
+8. **The Claude login token is only read.** `src/hub/usage/claude.ts` reads it from Claude Code's credentials file and sends it to the usage endpoint, nowhere else. Never refresh it (a refresh replaces the refresh token and could sign Claude Code out), and keep it out of every log line, error message, file and API response.
 
 ## Things that will trip you up
 
