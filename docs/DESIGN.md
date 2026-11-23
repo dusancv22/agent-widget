@@ -165,7 +165,7 @@ The same page runs in a phone's browser (Phase 4). Below 600 px wide, and only o
 - The header and the usage strip keep clear of the notch and the home bar (`env(safe-area-inset-*)`).
 - Things only the desktop can do are not shown: the strip view, opening a chat, and notes about opening chats.
 - The message box is 16 px for the same reason, Enter makes a new line (a phone keyboard has no Shift+Enter habit), and the attach button offers the camera.
-- The header has a bell, on the phone only, for the notification settings. Turning them on is a chalk-white button like Send; the options are tall check boxes with a chalk tick. None of it uses marigold, mint or working blue: those stay with the agents.
+- The header has a bell, on the phone only, for the notification settings. Turning them on is a chalk-white button like Send; the options are tall check boxes with a chalk tick. None of it uses marigold, mint or working blue: those stay with the agents. When notifications stopped reaching the phone, a coral notice at the top of the page says so, like "Lost contact with the hub", with "Turn them on again" as a link in the same colour; the settings then show when they stopped, **Turn on notifications** and **Leave them off**.
 - A notification reads like the widget: "Agent-widget needs you" with "Fix the login bug: wants to use Bash" under it, "… has a question", or "… finished" with "…: your turn". It never shows a command.
 
 ## Writing to agents

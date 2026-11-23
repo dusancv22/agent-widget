@@ -984,6 +984,12 @@ html:not(.in-desktop) .panel {
   color: var(--ink);
 }
 
+/* A link inside a coral notice keeps the notice's colour. */
+.linkbtn--notice,
+.linkbtn--notice:hover {
+  color: inherit;
+}
+
 /* ---------- Answering a question ---------- */
 
 .ask__item {
@@ -1908,6 +1914,10 @@ html:not(.in-desktop) .panel {
 .pushset__problem {
   color: var(--fail);
   font-size: 11.5px;
+}
+
+.pushset__stopped {
+  color: var(--fail);
 }
 
 .pushset__switch {

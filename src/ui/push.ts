@@ -111,19 +111,120 @@ export async function fetchPushStatus(): Promise<PushStatus | null> {
 }
 
 /**
- * Whether notifications really reach this browser: the hub has a subscription, and it is this
- * browser's current one. A browser can renew its subscription by itself; then the new one is
- * given to the hub. Called when the phone page loads.
+ * Whether notifications reach this phone: `on`; `off` (never turned on, or turned off); or
+ * `stopped` (turned on, but they no longer arrive, and a tap is needed to bring them back).
  */
-export async function checkSubscription(status: PushStatus): Promise<boolean> {
-  if (!status.on || pushSupport() !== 'ok' || Notification.permission !== 'granted') return false;
+export type PushState = 'on' | 'off' | 'stopped';
+
+/** The outcome of a check: the state, and the hub's status after any repair. */
+export interface PushCheck {
+  state: PushState;
+  status: PushStatus;
+}
+
+let lastState: PushState | undefined;
+const stateListeners = new Set<() => void>();
+
+function publish(state: PushState): void {
+  lastState = state;
+  for (const listener of stateListeners) listener();
+}
+
+/** The latest known state of this phone's notifications, or undefined before the first check. */
+export function usePushState(): PushState | undefined {
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    const update = (): void => setVersion((v) => v + 1);
+    stateListeners.add(update);
+    return () => {
+      stateListeners.delete(update);
+    };
+  }, []);
+  return lastState;
+}
+
+/** Where to allow notifications again once they were blocked. */
+export function blockedText(): string {
+  return isInstalled()
+    ? "Notifications are blocked for this app. Allow them in the phone's settings: touch and hold the app's icon, then App info › Notifications."
+    : 'Notifications are blocked for this site. In Chrome, open ⋮ › Settings › Site settings › Notifications and allow this site.';
+}
+
+/** The registered worker once it is active, which subscribing needs, or undefined when there is none. */
+async function activeWorker(): Promise<ServiceWorkerRegistration | undefined> {
   const worker = await registerWorker();
-  const current = await worker?.pushManager.getSubscription().catch(() => null);
-  if (!current) return false;
-  if (!sameBytes(current.options.applicationServerKey, keyBytes(status.publicKey))) return false;
-  if ((await addressHash(current.endpoint)) === status.endpointHash) return true;
-  const response = await fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription: current.toJSON() }) }).catch(() => undefined);
-  return response?.ok === true;
+  if (worker && !worker.active) await Promise.race([navigator.serviceWorker.ready, new Promise((resolve) => setTimeout(resolve, 10_000))]);
+  return worker;
+}
+
+/**
+ * This browser's subscription for the hub's current key, made now if there is none. One made for
+ * an earlier key, or the one the push service ended, can receive nothing and is replaced. Needs
+ * notification permission already granted, and then asks nothing.
+ */
+async function usableSubscription(worker: ServiceWorkerRegistration, status: PushStatus): Promise<PushSubscription> {
+  const key = keyBytes(status.publicKey);
+  let subscription = await worker.pushManager.getSubscription();
+  const ended = subscription && status.ended !== undefined && (await addressHash(subscription.endpoint)) === status.ended.endpointHash;
+  if (subscription && (ended || !sameBytes(subscription.options.applicationServerKey, key))) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  return subscription ?? worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+}
+
+function postSubscription(subscription: PushSubscription, options: { finished?: boolean; atComputer?: boolean } = {}): Promise<Response> {
+  return fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription: subscription.toJSON(), ...options }) });
+}
+
+async function check(status: PushStatus): Promise<PushCheck> {
+  if (!status.on && status.ended === undefined) return { state: 'off', status };
+  if (pushSupport() !== 'ok' || Notification.permission !== 'granted') return { state: 'stopped', status };
+  try {
+    const worker = await activeWorker();
+    if (!worker) return { state: 'stopped', status };
+    if (status.on) {
+      const current = await worker.pushManager.getSubscription();
+      if (current && sameBytes(current.options.applicationServerKey, keyBytes(status.publicKey)) && (await addressHash(current.endpoint)) === status.endpointHash) return { state: 'on', status };
+    }
+    // The browser still allows notifications, so it subscribes again without asking.
+    const response = await postSubscription(await usableSubscription(worker, status));
+    if (!response.ok) return { state: 'stopped', status };
+    return { state: 'on', status: (await response.json()) as PushStatus };
+  } catch {
+    return { state: 'stopped', status };
+  }
+}
+
+/**
+ * Whether notifications really reach this browser, repaired where the page can: the hub must hold
+ * this browser's current subscription. A browser can renew its subscription by itself, and the
+ * push service can end one (Android may when the page is added to the home screen). While the
+ * browser still allows notifications, the page then subscribes again without asking; otherwise
+ * the state is `stopped` and the page asks the user to turn them on again.
+ */
+export async function checkSubscription(status: PushStatus): Promise<PushCheck> {
+  const result = await check(status);
+  publish(result.state);
+  return result;
+}
+
+let checking: Promise<PushCheck | null> | undefined;
+
+/**
+ * Fetches this phone's status from the hub and checks it (see `checkSubscription`), one check at
+ * a time. Null when the hub cannot be reached.
+ */
+export function checkPush(): Promise<PushCheck | null> {
+  checking ??= (async () => {
+    try {
+      const status = await fetchPushStatus();
+      return status ? await checkSubscription(status) : null;
+    } finally {
+      checking = undefined;
+    }
+  })();
+  return checking;
 }
 
 /**
@@ -134,33 +235,26 @@ export async function checkSubscription(status: PushStatus): Promise<boolean> {
 export async function turnOn(status: PushStatus, options: { finished: boolean; atComputer: boolean }): Promise<PushStatus | string> {
   // Asked first, while the tap still counts as the user's own action.
   const permission = await Notification.requestPermission();
-  if (permission === 'denied') return 'Notifications are blocked for this site. In Chrome, open ⋮ › Settings › Site settings › Notifications and allow this site.';
+  if (permission === 'denied') return blockedText();
   if (permission !== 'granted') return 'Notifications were not allowed.';
-  const worker = await registerWorker();
-  if (!worker) return 'This browser could not set up notifications.';
-  await navigator.serviceWorker.ready;
-  const key = keyBytes(status.publicKey);
   try {
-    let subscription = await worker.pushManager.getSubscription();
-    // A subscription made for an earlier key of the hub cannot receive anything.
-    if (subscription && !sameBytes(subscription.options.applicationServerKey, key)) {
-      await subscription.unsubscribe();
-      subscription = null;
-    }
-    subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    const response = await fetch('/api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription: subscription.toJSON(), ...options }) });
+    const worker = await activeWorker();
+    if (!worker) return 'This browser could not set up notifications.';
+    const response = await postSubscription(await usableSubscription(worker, status), options);
     if (!response.ok) return await errorOf(response);
+    publish('on');
     return (await response.json()) as PushStatus;
   } catch (error) {
     return `The browser could not subscribe: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
-/** Turns notifications off at the hub and in the browser. */
+/** Turns notifications off at the hub and in the browser, and forgets ones the push service ended. */
 export async function turnOff(): Promise<string | null> {
   try {
     const response = await fetch('/api/push', { method: 'DELETE' });
     if (!response.ok) return await errorOf(response);
+    publish('off');
     const worker = await registerWorker();
     await (await worker?.pushManager.getSubscription())?.unsubscribe();
     return null;

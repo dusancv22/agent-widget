@@ -12,7 +12,10 @@ import { UsageStrip } from './UsageStrip';
 import { PairScreen, PairingBanner, usePairState } from './Pairing';
 import { NewChat } from './NewChat';
 import { Notifications } from './Notifications';
-import { checkSubscription, closeSettledNotifications, fetchPushStatus, pushSupport, registerWorker } from './push';
+import { checkPush, closeSettledNotifications, pushSupport, registerWorker, usePushState } from './push';
+
+/** The phone page checks its notifications again when it comes back to the front, at most this often. */
+const PUSH_CHECK_MS = 60_000;
 
 /** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
 const STAGE_PADDING = 12;
@@ -105,11 +108,22 @@ function Widget(): ReactElement {
 
   const onPhone = hub.screen === 'phone';
   // The phone page registers the service worker (it shows notifications and makes the page
-  // installable) and hands the hub a renewed subscription if the browser changed it.
+  // installable) and checks that notifications still reach it: when it opens, and when it comes
+  // back to the front, since an app on the home screen may stay open for days. A subscription the
+  // browser renewed or the push service ended is replaced; if that needs a tap, a notice says so.
+  const pushState = usePushState();
   useEffect(() => {
     if (!onPhone || pushSupport() !== 'ok') return;
     void registerWorker();
-    void fetchPushStatus().then((status) => (status ? checkSubscription(status) : false));
+    let checkedAt = 0;
+    const checkAgain = (): void => {
+      if (document.visibilityState !== 'visible' || Date.now() - checkedAt < PUSH_CHECK_MS) return;
+      checkedAt = Date.now();
+      void checkPush();
+    };
+    checkAgain();
+    document.addEventListener('visibilitychange', checkAgain);
+    return () => document.removeEventListener('visibilitychange', checkAgain);
   }, [onPhone]);
   // A tapped notification on an open page switches to its chat (sw.js sends the message).
   const openRef = useRef<(id: string) => void>(() => undefined);
@@ -258,6 +272,14 @@ function Widget(): ReactElement {
 
         <div className="panel__body">
           {!hub.connected && <p className="notice">Lost contact with the hub. Reconnecting.</p>}
+          {onPhone && pushState === 'stopped' && !settingUp && (
+            <p className="notice">
+              Notifications stopped reaching this phone.{' '}
+              <button type="button" className="linkbtn linkbtn--notice" onClick={notifications}>
+                Turn them on again
+              </button>
+            </p>
+          )}
           <PairingBanner pairing={hub.pairing} refuse={hub.refusePairing} />
 
           {settingUp && onPhone ? (

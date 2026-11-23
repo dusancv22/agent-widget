@@ -477,8 +477,10 @@ export class HubServer {
     const body = await readJson(req);
     if (body === undefined) return send(res, 400, { error: 'expected a JSON object' });
     if (body.subscription !== undefined) {
+      // The page subscribes again by itself when the push service ended its subscription.
+      const again = push.status(deviceId).ended !== undefined;
       const result = push.subscribe(deviceId, body);
-      context.note?.(result === 'ok' ? 'notifications on' : 'notifications refused');
+      context.note?.(result === 'ok' ? (again ? 'notifications on again' : 'notifications on') : 'notifications refused');
       if (result !== 'ok') return send(res, 400, { error: result.error });
       return send(res, 200, push.status(deviceId));
     }

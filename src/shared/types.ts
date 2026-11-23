@@ -298,6 +298,12 @@ export interface PushStatus {
   atComputer: boolean;
   /** First 16 hex characters of the SHA-256 of the subscribed address, so the page can tell whether its browser's subscription changed. */
   endpointHash?: string;
+  /**
+   * Set when the push service ended this phone's subscription (it answered 404 or 410), until the
+   * phone turns notifications on again or off: when, and the hash of the subscription that ended,
+   * so the page can tell it from a new one. `finished` and `atComputer` then hold its old options.
+   */
+  ended?: { at: number; endpointHash: string };
 }
 
 /** Models a new chat can use. 'default' is whatever Claude Code is set to use. */

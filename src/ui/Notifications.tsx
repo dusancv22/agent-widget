@@ -1,9 +1,18 @@
 import { type ReactElement, useEffect, useState } from 'react';
 import type { PushStatus } from '../shared/types';
 import { Icon } from './icons';
-import { checkSubscription, fetchPushStatus, isInstalled, pushSupport, saveOptions, sendTest, turnOff, turnOn, useInstallPrompt } from './push';
+import { type PushCheck, blockedText, checkPush, isInstalled, pushSupport, saveOptions, sendTest, turnOff, turnOn, useInstallPrompt } from './push';
 
-type Loaded = { status: PushStatus; on: boolean };
+type Loaded = PushCheck;
+
+/** Why nothing arrives any more, with the time the push service ended the subscription when known. */
+function stoppedText(status: PushStatus): string {
+  if (!status.ended) return 'Notifications stopped reaching this phone.';
+  const at = new Date(status.ended.at);
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const when = at.toDateString() === new Date().toDateString() ? time : `${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`;
+  return `Notifications stopped reaching this phone at ${when}.`;
+}
 
 /** One option as a check box: a tick in chalk white when on. Status colours are kept for agents. */
 function Option({ checked, label, note, disabled, onChange }: { checked: boolean; label: string; note?: string; disabled?: boolean; onChange: (value: boolean) => void }): ReactElement {
@@ -32,19 +41,14 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      const status = await fetchPushStatus();
-      if (!status) {
-        if (!cancelled) setLoaded(null);
-        return;
-      }
-      const on = support === 'ok' ? await checkSubscription(status) : false;
-      if (!cancelled) setLoaded({ status, on });
-    })();
+    // Also repairs: a subscription the browser renewed or the push service ended is replaced here.
+    void checkPush().then((result) => {
+      if (!cancelled) setLoaded(result);
+    });
     return () => {
       cancelled = true;
     };
-  }, [support]);
+  }, []);
 
   const act = async (work: () => Promise<string | null>): Promise<void> => {
     setBusy(true);
@@ -60,7 +64,7 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
       if (!loaded) return 'Could not reach the hub.';
       const result = await turnOn(loaded.status, { finished: loaded.status.finished, atComputer: loaded.status.atComputer });
       if (typeof result === 'string') return result;
-      setLoaded({ status: result, on: true });
+      setLoaded({ status: result, state: 'on' });
       // A first notification proves the whole way works, from the hub to this phone's lock screen.
       const failed = await sendTest();
       if (!failed) setTested(true);
@@ -70,7 +74,7 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
   const switchOff = (): Promise<void> =>
     act(async () => {
       const error = await turnOff();
-      if (!error && loaded) setLoaded({ status: { ...loaded.status, on: false }, on: false });
+      if (!error && loaded) setLoaded({ status: { ...loaded.status, on: false, ended: undefined }, state: 'off' });
       return error;
     });
 
@@ -78,7 +82,7 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
     act(async () => {
       const result = await saveOptions(options);
       if (typeof result === 'string') return result;
-      setLoaded({ status: result, on: true });
+      setLoaded({ status: result, state: 'on' });
       return null;
     });
 
@@ -108,16 +112,24 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
         {support === 'ok' && loaded === undefined && <p className="pushset__hint">Checking…</p>}
         {support === 'ok' && loaded === null && <p className="pushset__hint">Could not reach the hub. Try again in a moment.</p>}
 
-        {support === 'ok' && loaded && !loaded.on && (
-          <div className="pushset__switch">
-            <button type="button" className="btn btn--send" disabled={busy || blocked} onClick={() => void switchOn()}>
-              {busy ? 'Turning on…' : 'Turn on notifications'}
-            </button>
-            {blocked && <p className="pushset__hint">Notifications are blocked for this site. In Chrome, open ⋮ › Settings › Site settings › Notifications and allow this site.</p>}
-          </div>
+        {support === 'ok' && loaded && loaded.state !== 'on' && (
+          <>
+            {loaded.state === 'stopped' && <p className="pushset__stopped">{stoppedText(loaded.status)} Turn them on again, or leave them off.</p>}
+            <div className="pushset__switch">
+              <button type="button" className="btn btn--send" disabled={busy || blocked} onClick={() => void switchOn()}>
+                {busy ? 'Turning on…' : 'Turn on notifications'}
+              </button>
+              {loaded.state === 'stopped' && (
+                <button type="button" className="linkbtn" disabled={busy} onClick={() => void switchOff()}>
+                  Leave them off
+                </button>
+              )}
+              {blocked && <p className="pushset__hint">{blockedText()}</p>}
+            </div>
+          </>
         )}
 
-        {support === 'ok' && loaded?.on && (
+        {support === 'ok' && loaded?.state === 'on' && (
           <>
             <div className="pushset__state">
               <span>On for this phone.</span>

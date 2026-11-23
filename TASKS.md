@@ -145,7 +145,8 @@ Agreed split (2026-11-22): existing VS Code chats are continued from the phone w
 - [x] Independent code review of notifications, every finding fixed or kept on purpose (docs/PROOF-TEST.md, section 18 and "Review of phone notifications")
 - [x] Owner: turn notifications on from the phone, get the test notification, then lock the computer and get a real "needs you" (2026-11-23)
 - [x] Owner: add the page to the home screen, open it from there, and tap a notification to open its chat (2026-11-23)
-- [ ] The phone's subscription ended 80 seconds after it was turned on (410 from Google's push service, 2026-11-23), and the page did not notice. Find the cause (the home-screen install is the likely one), and have the page register again, or say that notifications are off, when it opens
+- [x] The phone's subscription ended 80 seconds after it was turned on (410 from Google's push service, 2026-11-23), and the page did not notice. The hub now keeps a note of an ended subscription, and the page subscribes again by itself when it opens or comes back to the front, or shows a coral notice when that needs a tap (docs/ARCHITECTURE.md, "Notifications that stop")
+- [ ] Owner: turn notifications on again from the home-screen app, and check after a while that `npm run devices` still shows "notifications on" (confirms or rules out the home-screen install as the cause of the 410)
 
 ## Phase 5: hub at boot
 

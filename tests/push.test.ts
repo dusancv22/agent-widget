@@ -11,7 +11,7 @@ import { SettingsStore } from '../src/hub/settings';
 import { SessionStore } from '../src/hub/store';
 import { DeviceRegistry } from '../src/hub/remote/devices';
 import { RemoteDoor } from '../src/hub/remote/door';
-import { PushDesk, type PushStart, noticeFor, readPushFile } from '../src/hub/remote/push';
+import { PushDesk, type PushStart, endpointHash, noticeFor, readPushFile } from '../src/hub/remote/push';
 import { encryptPayload, generateVapidKeys, parseSubscription, pushRequest, topicFor, validVapidKeys, vapidAuthorization } from '../src/hub/remote/webpush';
 
 /** RFC 8291, appendix A: every input of one encrypted message, and the exact result. */
@@ -451,6 +451,63 @@ describe('sending notifications to phones', () => {
     expect(logs.join('\n')).not.toContain('abc123');
   });
 
+  it('remembers a subscription the push service ended, so the phone can subscribe again with its old options', async () => {
+    desk.setOptions(deviceId, { atComputer: true, finished: false });
+    reply = 410;
+    blocked(store);
+    await vi.advanceTimersByTimeAsync(6000);
+    const endedAt = Date.now() - 1000;
+    expect(desk.status(deviceId)).toMatchObject({ on: false, atComputer: true, finished: false, endpointHash: undefined });
+    expect(desk.status(deviceId).ended).toEqual({ at: expect.any(Number), endpointHash: endpointHash(phone.json.endpoint) });
+    expect(desk.status(deviceId).ended!.at).toBeGreaterThanOrEqual(endedAt);
+
+    // The ended subscription can receive nothing, so it is refused.
+    expect(desk.subscribe(deviceId, { subscription: phone.json })).toEqual({ error: expect.stringContaining('ended') });
+    expect(desk.count()).toBe(0);
+
+    // A new one keeps the old options, and only what begins from now on is announced to it.
+    reply = 201;
+    phone = browser('https://fcm.googleapis.com/fcm/send/def456');
+    expect(desk.subscribe(deviceId, { subscription: phone.json })).toBe('ok');
+    expect(desk.status(deviceId)).toMatchObject({ on: true, atComputer: true, finished: false, ended: undefined });
+    expect(logs.join('\n')).toContain('turned them on again');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent).toHaveLength(1);
+    blocked(store, 's1', 'r2');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.url).toBe('https://fcm.googleapis.com/fcm/send/def456');
+  });
+
+  it('forgets an ended subscription once the phone turns notifications off or is unpaired', async () => {
+    reply = 410;
+    expect(await desk.test(deviceId)).toBe('gone');
+    expect(desk.status(deviceId).ended).toBeDefined();
+    expect(desk.unsubscribe(deviceId)).toBe(true);
+    expect(desk.status(deviceId).ended).toBeUndefined();
+    expect(desk.unsubscribe(deviceId)).toBe(false);
+
+    phone = browser('https://fcm.googleapis.com/fcm/send/ghi789');
+    expect(desk.subscribe(deviceId, { subscription: phone.json })).toBe('ok');
+    expect(await desk.test(deviceId)).toBe('gone');
+    expect(desk.status(deviceId).ended).toBeDefined();
+    devices.forgetAll();
+    expect(desk.status(deviceId).ended).toBeUndefined();
+  });
+
+  it('does not mark a subscription ended when the phone subscribed again while a message was on its way', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const slow = new PushDesk({ store, devices, log: () => undefined, fetch: (() => new Promise<Response>((resolve) => (answer = resolve))) as unknown as typeof fetch });
+    slow.start({ subject: 'https://agents.example.com', allowedEmails: [EMAIL], since: 0 });
+    slow.subscribe(deviceId, { subscription: phone.json });
+    const result = slow.test(deviceId);
+    slow.subscribe(deviceId, { subscription: browser('https://fcm.googleapis.com/fcm/send/new1').json });
+    answer(new Response(null, { status: 410 }));
+    expect(await result).toBe('gone');
+    expect(slow.status(deviceId)).toMatchObject({ on: true, ended: undefined });
+    slow.dispose();
+  });
+
   it('stops notifying a phone once it is unpaired', async () => {
     devices.forgetAll();
     expect(desk.status(deviceId).on).toBe(false);
@@ -500,7 +557,36 @@ describe('the saved key and subscriptions', () => {
       const broken = new PushDesk({ file, store, devices, log: () => undefined });
       expect(broken.count()).toBe(0);
       expect(broken.status(id).publicKey).not.toBe(key);
-      expect(readPushFile(path.join(dir, 'missing.json'))).toEqual({ subscriptions: [] });
+      expect(readPushFile(path.join(dir, 'missing.json'))).toEqual({ subscriptions: [], ended: [] });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps an ended subscription across a restart, without its address', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-push-'));
+    const file = path.join(dir, 'push.json');
+    try {
+      const store = new SessionStore();
+      const devices = new DeviceRegistry(undefined);
+      const id = pair(devices).id;
+      const first = new PushDesk({ file, store, devices, log: () => undefined, fetch: (async () => new Response(null, { status: 410 })) as unknown as typeof fetch });
+      first.start({ subject: 'https://agents.example.com', allowedEmails: [EMAIL], since: 0 });
+      const phone = browser();
+      first.subscribe(id, { subscription: phone.json, atComputer: true });
+      expect(await first.test(id)).toBe('gone');
+      first.dispose();
+      expect(fs.readFileSync(file, 'utf8')).not.toContain('abc123');
+
+      const again = new PushDesk({ file, store, devices, log: () => undefined });
+      expect(again.status(id)).toMatchObject({ on: false, atComputer: true, ended: { endpointHash: endpointHash(phone.json.endpoint) } });
+      // A phone unpaired while the hub was stopped is forgotten here too.
+      expect(new PushDesk({ file, store, devices: new DeviceRegistry(undefined), log: () => undefined }).status(id).ended).toBeUndefined();
+
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      saved.ended.push({ deviceId: 'x', at: 1, endpointHash: 'not-a-hash' }, { deviceId: 7, at: 1, endpointHash: '0123456789abcdef' });
+      fs.writeFileSync(file, JSON.stringify(saved));
+      expect(readPushFile(file).ended).toHaveLength(1);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -515,6 +601,7 @@ describe('notification routes', () => {
   let hub: HubServer;
   let door: RemoteDoor;
   let auditFile: string;
+  let pushReply: number;
   const LOCAL = 'l'.repeat(48);
   const signedIn = { 'cf-access-jwt-assertion': 'checked-by-the-stub' };
   const fromPage = { origin: 'https://agents.example.com', 'content-type': 'application/json' };
@@ -527,7 +614,8 @@ describe('notification routes', () => {
     fs.writeFileSync(path.join(dir, 'ui', 'manifest.webmanifest'), '{"name":"Agent Widget"}');
     store = new SessionStore();
     devices = new DeviceRegistry(undefined);
-    push = new PushDesk({ store, devices, log: () => undefined, fetch: (async () => new Response(null, { status: 201 })) as unknown as typeof fetch });
+    pushReply = 201;
+    push = new PushDesk({ store, devices, log: () => undefined, fetch: (async () => new Response(null, { status: pushReply })) as unknown as typeof fetch });
     hub = new HubServer({ config: { port: 0, token: LOCAL }, store, claude: new ClaudeSource(store, Date.now, dir), version: 'test', uiDir: path.join(dir, 'ui'), log: () => undefined, onShutdown: () => undefined, devices, settings: new SettingsStore(), push });
     await hub.listen();
     const identity = { email: EMAIL, subject: 'user-1', expiresAt: Date.now() + 3_600_000 };
@@ -565,6 +653,29 @@ describe('notification routes', () => {
     expect(audit).toContain('DELETE /api/push (notifications off)\t200');
     // The subscription address is a secret and never written down.
     expect(audit).not.toContain('abc123');
+  });
+
+  it('tells the page when the push service ended its subscription, and takes a new one', async () => {
+    const { key } = pair(devices);
+    const auth = { ...signedIn, ...fromPage, cookie: `__Host-aw_device=${key}` };
+    const first = browser().json;
+    expect((await request(door.port(), 'POST', '/api/push', auth, JSON.stringify({ subscription: first, atComputer: true }))).status).toBe(200);
+    pushReply = 410;
+    expect((await request(door.port(), 'POST', '/api/push/test', auth)).status).toBe(502);
+
+    const status = JSON.parse((await request(door.port(), 'GET', '/api/push', auth)).text);
+    expect(status).toMatchObject({ on: false, atComputer: true, ended: { endpointHash: crypto.createHash('sha256').update(first.endpoint).digest('hex').slice(0, 16) } });
+    expect((await request(door.port(), 'POST', '/api/push', auth, JSON.stringify({ subscription: first }))).status).toBe(400);
+    pushReply = 201;
+    const again = await request(door.port(), 'POST', '/api/push', auth, JSON.stringify({ subscription: browser('https://fcm.googleapis.com/fcm/send/renewed').json }));
+    expect(JSON.parse(again.text)).toMatchObject({ on: true, atComputer: true });
+    expect(JSON.parse(again.text).ended).toBeUndefined();
+
+    const audit = fs.readFileSync(auditFile, 'utf8');
+    expect(audit).toContain('POST /api/push/test (test notification (gone))\t502');
+    expect(audit).toContain('POST /api/push (notifications refused)\t400');
+    expect(audit).toContain('POST /api/push (notifications on again)\t200');
+    expect(audit).not.toContain('renewed');
   });
 
   it('refuses a subscription to an unknown push service', async () => {
