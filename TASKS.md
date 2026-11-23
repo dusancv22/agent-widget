@@ -143,8 +143,9 @@ Agreed split (2026-11-22): existing VS Code chats are continued from the phone w
 - [x] Push notifications for "needs you" and "finished" (2026-11-23): Web Push encrypted for the phone and signed with the hub's own key, no library; quiet while the owner is at the computer (the shell reports idle time and the lock); only known push services (docs/ARCHITECTURE.md, "Notifications on the phone")
 - [x] Install as a home-screen app on Android: manifest, service worker, icons (2026-11-23)
 - [x] Independent code review of notifications, every finding fixed or kept on purpose (docs/PROOF-TEST.md, section 18 and "Review of phone notifications")
-- [ ] Owner: turn notifications on from the phone, get the test notification, then lock the computer and get a real "needs you"
-- [ ] Owner: add the page to the home screen, open it from there, and tap a notification to open its chat
+- [x] Owner: turn notifications on from the phone, get the test notification, then lock the computer and get a real "needs you" (2026-11-23)
+- [x] Owner: add the page to the home screen, open it from there, and tap a notification to open its chat (2026-11-23)
+- [ ] The phone's subscription ended 80 seconds after it was turned on (410 from Google's push service, 2026-11-23), and the page did not notice. Find the cause (the home-screen install is the likely one), and have the page register again, or say that notifications are off, when it opens
 
 ## Phase 5: hub at boot
 
