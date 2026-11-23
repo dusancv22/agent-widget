@@ -1,7 +1,7 @@
 import { type ReactElement, useEffect, useState } from 'react';
 import type { PushStatus } from '../shared/types';
 import { Icon } from './icons';
-import { type PushCheck, blockedText, checkPush, isInstalled, pushSupport, saveOptions, sendTest, turnOff, turnOn, useInstallPrompt } from './push';
+import { type PushCheck, blockedText, checkPush, fetchPushStatus, isInstalled, pushSupport, saveOptions, sendTest, turnOff, turnOn, useInstallPrompt } from './push';
 
 type Loaded = PushCheck;
 
@@ -59,6 +59,34 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
     if (error) setProblem(error);
   };
 
+  /**
+   * Sends a test notification. When the hub answers that this phone's subscription is gone (the
+   * browser may still hold one the push service ended), the page checks again, which replaces it
+   * while the browser allows notifications, and tries once more. Otherwise the view shows that
+   * notifications stopped, instead of offering a test that cannot arrive.
+   */
+  const testAndRepair = async (): Promise<string | null> => {
+    const first = await sendTest();
+    if (!first.error) {
+      setTested(true);
+      return null;
+    }
+    if (!first.off) return first.error;
+    const checked = await checkPush();
+    if (checked) setLoaded(checked);
+    if (checked?.state !== 'on') return null;
+    const second = await sendTest();
+    if (!second.error) {
+      setTested(true);
+      return null;
+    }
+    if (second.off) {
+      const status = await fetchPushStatus();
+      if (status) setLoaded({ status, state: 'stopped' });
+    }
+    return second.error;
+  };
+
   const switchOn = (): Promise<void> =>
     act(async () => {
       if (!loaded) return 'Could not reach the hub.';
@@ -66,9 +94,7 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
       if (typeof result === 'string') return result;
       setLoaded({ status: result, state: 'on' });
       // A first notification proves the whole way works, from the hub to this phone's lock screen.
-      const failed = await sendTest();
-      if (!failed) setTested(true);
-      return failed;
+      return testAndRepair();
     });
 
   const switchOff = (): Promise<void> =>
@@ -86,12 +112,7 @@ export function Notifications({ onBack }: { onBack: () => void }): ReactElement 
       return null;
     });
 
-  const test = (): Promise<void> =>
-    act(async () => {
-      const error = await sendTest();
-      if (!error) setTested(true);
-      return error;
-    });
+  const test = (): Promise<void> => act(testAndRepair);
 
   const blocked = support === 'ok' && Notification.permission === 'denied';
 

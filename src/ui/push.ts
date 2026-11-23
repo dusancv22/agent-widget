@@ -274,13 +274,22 @@ export async function saveOptions(options: { finished?: boolean; atComputer?: bo
   }
 }
 
+/** The outcome of a test: sent, or what went wrong, and whether the hub holds no working subscription for this phone. */
+export interface TestResult {
+  error?: string;
+  /** The hub has no subscription for this phone (409), or the push service just ended it. */
+  off?: boolean;
+}
+
 /** Asks the hub for a test notification. */
-export async function sendTest(): Promise<string | null> {
+export async function sendTest(): Promise<TestResult> {
   try {
     const response = await fetch('/api/push/test', { method: 'POST' });
-    return response.ok ? null : await errorOf(response);
+    if (response.ok) return {};
+    const body = (await response.json().catch(() => ({}))) as { error?: unknown; reason?: unknown };
+    return { error: typeof body.error === 'string' ? body.error : `The hub answered ${response.status}.`, off: response.status === 409 || body.reason === 'gone' };
   } catch {
-    return 'Could not reach the hub.';
+    return { error: 'Could not reach the hub.' };
   }
 }
 

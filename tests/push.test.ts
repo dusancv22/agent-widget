@@ -661,7 +661,10 @@ describe('notification routes', () => {
     const first = browser().json;
     expect((await request(door.port(), 'POST', '/api/push', auth, JSON.stringify({ subscription: first, atComputer: true }))).status).toBe(200);
     pushReply = 410;
-    expect((await request(door.port(), 'POST', '/api/push/test', auth)).status).toBe(502);
+    const gone = await request(door.port(), 'POST', '/api/push/test', auth);
+    expect(gone.status).toBe(502);
+    // The page checks its subscription again on `gone`, and only waits on `failed`.
+    expect(JSON.parse(gone.text)).toMatchObject({ ok: false, reason: 'gone' });
 
     const status = JSON.parse((await request(door.port(), 'GET', '/api/push', auth)).text);
     expect(status).toMatchObject({ on: false, atComputer: true, ended: { endpointHash: crypto.createHash('sha256').update(first.endpoint).digest('hex').slice(0, 16) } });

@@ -464,7 +464,8 @@ export class HubServer {
       context.note?.(`test notification${result === 'ok' ? '' : ` (${result})`}`);
       if (result === 'none') return send(res, 409, { ok: false, error: 'Notifications are off on this phone.' });
       if (result === 'busy') return send(res, 429, { ok: false, error: 'Too many notifications this minute. Try again shortly.' });
-      if (result !== 'ok') return send(res, 502, { ok: false, error: result === 'gone' ? 'The push service no longer knows this phone. Turn notifications on again.' : 'The push service did not take the notification. Try again in a minute.' });
+      // `reason` tells the page whether to check its subscription again (gone) or just wait (failed).
+      if (result !== 'ok') return send(res, 502, { ok: false, reason: result, error: result === 'gone' ? 'The push service no longer knows this phone. Turn notifications on again.' : 'The push service did not take the notification. Try again in a minute.' });
       return send(res, 200, { ok: true });
     }
     if (method === 'GET') return send(res, 200, push.status(deviceId));
