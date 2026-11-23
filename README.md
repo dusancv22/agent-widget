@@ -33,7 +33,7 @@ Version 0.1.0 covers **monitoring**:
 - a button that brings the right VS Code chat tab to the front
 - move the widget, set its height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
 
-Since then: answering questions from the widget, plan usage bars, the phone web app (see "From your phone"), and starting new chats in your projects from the widget or the phone, with a thread and a message box that takes pictures (see "Starting a chat from here"). See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
+Since then: answering questions from the widget, plan usage bars, the phone web app with notifications and a home-screen icon (see "From your phone"), and starting new chats in your projects from the widget or the phone, with a thread and a message box that takes pictures (see "Starting a chat from here"). See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
 
 ## Requirements
 
@@ -107,6 +107,8 @@ For a **VS Code chat**, the details on the computer have a box too: **Put in VS 
 
 Open **https://agents.howtorhino.com** on your phone. Cloudflare asks for your email and sends you a code. Only `dusan@howtorhino.com` is let in, and you stay signed in for a week. The first time, pair the phone: tap **Ask the computer for a code**, and type the code the widget on your computer shows. After that you see the same list as on the computer, can answer prompts and questions, read what each chat said, and start chats of your own (see "Starting a chat from here"). Commands, reads and edits can be allowed from the phone when the phone shows all of them; anything longer, and tool calls such as MCP servers, are allowed at the computer but can be denied from the phone. Answering can be switched off from the phone, but only switched on at the computer. While it is off, the phone cannot start or write to chats either.
 
+**Notifications and the home screen.** Tap the bell at the top of the phone page and turn notifications on. The phone then buzzes when an agent needs you (a permission prompt or a question) and, unless you untick it, when one has finished, also with the page closed. While you use the computer the phone stays quiet, because the widget already shows and sounds everything: it speaks up after two minutes without keyboard or mouse input, or as soon as you lock the computer. An option turns them on at the computer too. A notification names the project, the chat and the tool, never the command, and tapping it opens that chat. The same screen has **Send a test**, and on Android **Add to home screen** (or Chrome's menu, Add to home screen), which puts an Agent Widget icon on the phone that opens full screen like an app.
+
 It works while the computer is on and the widget (or the hub) is running: the hub runs the tunnel. `npm run devices` lists paired phones, and `npm run devices:forget` unpairs all of them. `~/.agent-widget/remote.log` records everything done from a phone.
 
 How it is set up, in case it has to be done again:
@@ -124,7 +126,7 @@ The design and its security checks are in [docs/ARCHITECTURE.md](docs/ARCHITECTU
 | `npm run widget` | Start the widget in the background |
 | `npm run widget:attach` | Start the widget and keep its output in the terminal |
 | `npm run shortcut` | Put an Agent Widget shortcut on the desktop (`-- --start-menu` adds one to the Start menu) |
-| `npm run icons` | Render the app and tray icons from `assets/icon.svg` and `assets/icon-small.svg` |
+| `npm run icons` | Render the app, tray and phone app icons from the SVGs in `assets/` |
 | `npm run hub` | Run only the hub in the terminal |
 | `npm run hub:status` | Show whether the hub is running and how many events it has received |
 | `npm run hub:stop` | Stop the hub |
@@ -141,10 +143,10 @@ The design and its security checks are in [docs/ARCHITECTURE.md](docs/ARCHITECTU
 ```
 Claude Code chats ──hooks──▶ ┌─────┐ ◀──▶ desktop widget (always on top)
                              │ HUB │
-Codex session files ──read──▶ └─────┘ ◀──▶ phone web app (planned)
+Codex session files ──read──▶ └─────┘ ◀──▶ phone web app (through the phone door)
 ```
 
-The **hub** is a small background program that holds all the state. The widget window is only a screen that shows it. That split is deliberate: the hub keeps tracking while the widget is closed, and the phone web app will be a second screen on the same hub. The full description is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The **hub** is a small background program that holds all the state. The widget window is only a screen that shows it. That split is deliberate: the hub keeps tracking while the widget is closed, and the phone web app is a second screen on the same hub. The full description is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Where things are kept
 
@@ -155,9 +157,11 @@ The **hub** is a small background program that holds all the state. The widget w
 | `%USERPROFILE%\.agent-widget\sessions.json` | The saved list of agents, so a restart does not forget quiet chats. It holds what the widget shows, including command lines and short excerpts of output. |
 | `%USERPROFILE%\.agent-widget\window.json` | The widget's remembered position |
 | `%USERPROFILE%\.agent-widget\settings.json` | Your settings, such as whether prompts can be answered from the widget |
+| `%USERPROFILE%\.agent-widget\remote.json`, `devices.json`, `remote.log` | The phone door's settings, the paired phones (only fingerprints of their keys), and the record of everything done from a phone |
+| `%USERPROFILE%\.agent-widget\push.json` | The hub's signing key for phone notifications and the phones that turned them on. The private key never leaves this file. |
 | `%USERPROFILE%\.claude\settings.json` | Claude Code's settings, where the hooks are installed |
 
-Nothing is sent off this computer. The hub listens on the local loopback address only.
+The hub listens on the local loopback address only. What leaves the computer is the plan usage request, the phone door's tunnel, and the notifications for phones that turned them on. Each is described under "Security model" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Troubleshooting
 

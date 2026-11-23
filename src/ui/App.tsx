@@ -11,6 +11,8 @@ import { playAttention, playDone } from './sounds';
 import { UsageStrip } from './UsageStrip';
 import { PairScreen, PairingBanner, usePairState } from './Pairing';
 import { NewChat } from './NewChat';
+import { Notifications } from './Notifications';
+import { checkSubscription, closeSettledNotifications, fetchPushStatus, pushSupport, registerWorker } from './push';
 
 /** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
 const STAGE_PADDING = 12;
@@ -38,11 +40,13 @@ function Widget(): ReactElement {
   const [soundOn, setSoundOn] = useStoredFlag('aw.sound', true);
   const [usageOn, setUsageOn] = useStoredFlag('aw.usage', true);
   const [storedCollapsed, setCollapsed] = useStoredFlag('aw.collapsed', false);
-  const [viewOverride, setViewOverride] = useState(query.get('view') === 'strip' ? 'strip' : query.has('open') || query.get('view') === 'new' ? 'list' : (query.get('view') ?? undefined));
+  const [viewOverride, setViewOverride] = useState(query.get('view') === 'strip' ? 'strip' : query.has('open') || query.get('view') === 'new' || query.get('view') === 'notifications' ? 'list' : (query.get('view') ?? undefined));
   const collapsed = viewOverride ? viewOverride === 'strip' : storedCollapsed;
   const [selectedId, setSelectedId] = useState<string | undefined>(query.get('open') ?? undefined);
   /** The "New chat" view is open (`?view=new` starts on it). */
   const [creating, setCreating] = useState(query.get('view') === 'new');
+  /** The phone's notification settings are open (`?view=notifications` starts on them). */
+  const [settingUp, setSettingUp] = useState(query.get('view') === 'notifications');
   /** A chat just started from here, to be opened as soon as the hub reports it. */
   const [awaitingId, setAwaitingId] = useState<string | undefined>(undefined);
   /** Height the user gave the panel by dragging its bottom edge. Null means "fit the content". */
@@ -99,6 +103,46 @@ function Widget(): ReactElement {
     return () => clearTimeout(timer);
   }, [awaitingId, hub.sessions]);
 
+  const onPhone = hub.screen === 'phone';
+  // The phone page registers the service worker (it shows notifications and makes the page
+  // installable) and hands the hub a renewed subscription if the browser changed it.
+  useEffect(() => {
+    if (!onPhone || pushSupport() !== 'ok') return;
+    void registerWorker();
+    void fetchPushStatus().then((status) => (status ? checkSubscription(status) : false));
+  }, [onPhone]);
+  // A tapped notification on an open page switches to its chat (sw.js sends the message).
+  const openRef = useRef<(id: string) => void>(() => undefined);
+  openRef.current = (id) => {
+    hub.markSeen(id);
+    setCreating(false);
+    setSettingUp(false);
+    setSelectedId(id);
+  };
+  useEffect(() => {
+    if (!onPhone || !('serviceWorker' in navigator)) return;
+    const listener = (event: MessageEvent): void => {
+      const data = event.data as { type?: unknown; sessionId?: unknown } | null;
+      if (data?.type === 'open' && typeof data.sessionId === 'string') openRef.current(data.sessionId);
+    };
+    navigator.serviceWorker.addEventListener('message', listener);
+    return () => navigator.serviceWorker.removeEventListener('message', listener);
+  }, [onPhone]);
+  // Opening the phone page from a notification's link counts as looking at that chat. On the
+  // computer `?open=` is used for screenshots, which must not change anything.
+  const linkSeen = useRef(false);
+  useEffect(() => {
+    if (!onPhone || linkSeen.current || !selected || query.get('open') !== selected.id) return;
+    linkSeen.current = true;
+    hub.markSeen(selected.id);
+  }, [onPhone, selected, query, hub]);
+  // Notifications about prompts answered elsewhere, or chats already looked at, are taken away.
+  const states = hub.sessions.map((s) => `${s.id}:${s.status}:${s.unread ? 1 : 0}`).join(',');
+  useEffect(() => {
+    if (onPhone && hub.connected) void closeSettledNotifications(hub.sessions);
+    // `states` stands for the parts of the sessions that matter here.
+  }, [onPhone, hub.connected, states]);
+
   const waiting = hub.sessions.filter(needsAttention).length;
   const finished = hub.sessions.filter(isYourTurn).length;
   const collapse = (value: boolean): void => {
@@ -109,11 +153,18 @@ function Widget(): ReactElement {
     // Looking at an agent's details counts as having seen its result.
     hub.markSeen(session.id);
     setCreating(false);
+    setSettingUp(false);
     setSelectedId(session.id);
   };
   const newChat = (): void => {
     setSelectedId(undefined);
+    setSettingUp(false);
     setCreating(true);
+  };
+  const notifications = (): void => {
+    setSelectedId(undefined);
+    setCreating(false);
+    setSettingUp(true);
   };
   const open = (session: AgentSession): void => {
     hub.markSeen(session.id);
@@ -179,6 +230,11 @@ function Widget(): ReactElement {
             <button type="button" className="tool" onClick={newChat} title="New chat in one of your projects" aria-label="New chat" aria-pressed={creating}>
               <Icon name="plus" />
             </button>
+            {onPhone && (
+              <button type="button" className="tool" onClick={notifications} title="Notifications on this phone" aria-label="Notifications" aria-pressed={settingUp}>
+                <Icon name="bell" />
+              </button>
+            )}
             <button
               type="button"
               className="tool"
@@ -204,7 +260,9 @@ function Widget(): ReactElement {
           {!hub.connected && <p className="notice">Lost contact with the hub. Reconnecting.</p>}
           <PairingBanner pairing={hub.pairing} refuse={hub.refusePairing} />
 
-          {creating ? (
+          {settingUp && onPhone ? (
+            <Notifications onBack={() => setSettingUp(false)} />
+          ) : creating ? (
             <NewChat
               onPhone={hub.screen === 'phone'}
               onCancel={() => setCreating(false)}

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, Tray } from 'electron';
 import { TOKEN_COOKIE, TOKEN_HEADER, hubHome, hubUrl, isOurHub, loadConfig } from '../hub/config';
 import { cleanPrefill, isSessionId, openClaudeSessionInVsCode } from './vscode';
 
@@ -268,6 +268,28 @@ async function refreshSettings(): Promise<void> {
   }
 }
 
+/** Set by Windows' lock and unlock events; the idle state reports a locked screen too. */
+let screenLocked = false;
+
+/**
+ * Tells the hub how long the computer has had no keyboard or mouse input and whether it is
+ * locked. The hub keeps phones quiet while the user is here, since the widget already shows and
+ * sounds everything. Only these two values are sent. powerMonitor may only be used once the app is ready.
+ */
+async function reportPresence(lockedNow?: boolean): Promise<void> {
+  try {
+    const locked = lockedNow ?? (screenLocked || powerMonitor.getSystemIdleState(60) === 'locked');
+    await fetch(`${baseUrl}/api/presence`, {
+      method: 'POST',
+      headers: { [TOKEN_HEADER]: config.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ idleSeconds: powerMonitor.getSystemIdleTime(), locked }),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {
+    // The hub is restarting. Without reports it treats the user as away after a minute.
+  }
+}
+
 async function setAnswerPrompts(on: boolean): Promise<void> {
   try {
     await fetch(`${baseUrl}/api/settings`, {
@@ -476,6 +498,18 @@ async function main(): Promise<void> {
   // The tray comes first, so there is always a way to quit even if the page never loads.
   createTray();
   void refreshSettings();
+  // Locking the computer or putting it to sleep counts as leaving it, at once.
+  powerMonitor.on('lock-screen', () => {
+    screenLocked = true;
+    void reportPresence(true);
+  });
+  powerMonitor.on('unlock-screen', () => {
+    screenLocked = false;
+    void reportPresence(false);
+  });
+  powerMonitor.on('suspend', () => void reportPresence(true));
+  powerMonitor.on('resume', () => void reportPresence());
+  void reportPresence();
   await createWindow();
 
   // If the hub stops for any reason, start it again. The page reconnects by itself.
@@ -489,7 +523,10 @@ async function main(): Promise<void> {
     }
     void hubIsUp().then((up) => {
       if (!up && !quitting) startHub();
-      else void refreshSettings();
+      else {
+        void refreshSettings();
+        void reportPresence();
+      }
     });
   }, HUB_CHECK_MS);
 }

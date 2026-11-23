@@ -57,14 +57,18 @@ export class CodexWatcher {
     private readonly log: (message: string) => void = () => undefined,
   ) {}
 
+  /**
+   * Resolves once the first pass after `start` is done: each file's recent lines have been read
+   * again by then, which sets their sessions' times to now. Resolved at once without Codex.
+   */
+  firstPass: Promise<void> = Promise.resolve();
+
   /** Starts polling. Does nothing when Codex is not installed. */
   start(): boolean {
     if (!fs.existsSync(path.join(this.home, 'sessions'))) return false;
-    const tick = (): void => {
-      this.poll().catch((error: unknown) => this.log(`codex poll failed: ${describeError(error)}`));
-    };
-    tick();
-    this.timer = setInterval(tick, POLL_MS);
+    const tick = (): Promise<void> => this.poll().catch((error: unknown) => this.log(`codex poll failed: ${describeError(error)}`));
+    this.firstPass = tick();
+    this.timer = setInterval(() => void tick(), POLL_MS);
     this.timer.unref();
     return true;
   }

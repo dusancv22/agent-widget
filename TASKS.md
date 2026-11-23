@@ -2,7 +2,7 @@
 
 What is done and what is next. The reasoning behind the phases is in [PLANNING.md](PLANNING.md).
 
-Last updated: 2026-11-20.
+Last updated: 2026-11-23.
 
 ## Phase 0: proof test (done)
 
@@ -140,8 +140,11 @@ Agreed split (2026-11-22): existing VS Code chats are continued from the phone w
 - [x] Cloudflare Tunnel and login in front of the hub (2026-11-22: Access application "Agent Widget" for `agents.howtorhino.com`, own policy for the owner's email, email code, one-week sessions, binding cookie; tunnel `agent-widget` run by the hub)
 - [x] Pair the owner's phone over the tunnel (2026-11-22, Android phone, Chrome)
 - [ ] Owner: answer a real prompt from the phone over mobile data
-- [ ] Push notifications for "needs you" and "finished"
-- [ ] Install as a home-screen app on Android
+- [x] Push notifications for "needs you" and "finished" (2026-11-23): Web Push encrypted for the phone and signed with the hub's own key, no library; quiet while the owner is at the computer (the shell reports idle time and the lock); only known push services (docs/ARCHITECTURE.md, "Notifications on the phone")
+- [x] Install as a home-screen app on Android: manifest, service worker, icons (2026-11-23)
+- [x] Independent code review of notifications, every finding fixed or kept on purpose (docs/PROOF-TEST.md, section 18 and "Review of phone notifications")
+- [ ] Owner: turn notifications on from the phone, get the test notification, then lock the computer and get a real "needs you"
+- [ ] Owner: add the page to the home screen, open it from there, and tap a notification to open its chat
 
 ## Phase 5: hub at boot
 

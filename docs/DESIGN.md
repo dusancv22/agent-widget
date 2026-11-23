@@ -154,6 +154,7 @@ The desktop shortcut and the tray use the box character standing on a blueprint 
 - `assets/icon.svg` is the full artwork, used from 40 px up.
 - `assets/icon-small.svg` is used for 16 to 32 px, which covers the tray and small Explorer views. It drops the grid, the orbit and the glow, draws the figure larger with heavier lines, and sets the eyes wider so they stay two dots at 16 px.
 - `npm run icons` renders both into `assets/icon.ico` (10 sizes), `assets/icon.png` and the tray images at 100, 150 and 200 % scaling. Edit the SVGs, never the rendered files.
+- It also renders the phone app's icons into `src/ui/public/icons`: 192 and 512 px, a maskable 512 px version (launchers cut icons to a circle or squircle, so the tile is drawn smaller on a full-bleed copy of its own gradient), and `badge-96.png` from `assets/badge.svg`, the box character in white that Android shows in the status bar. A badge is drawn in one colour, so its faces are told apart by opacity and its eyes are cut out.
 
 ## On a phone
 
@@ -164,6 +165,8 @@ The same page runs in a phone's browser (Phase 4). Below 600 px wide, and only o
 - The header and the usage strip keep clear of the notch and the home bar (`env(safe-area-inset-*)`).
 - Things only the desktop can do are not shown: the strip view, opening a chat, and notes about opening chats.
 - The message box is 16 px for the same reason, Enter makes a new line (a phone keyboard has no Shift+Enter habit), and the attach button offers the camera.
+- The header has a bell, on the phone only, for the notification settings. Turning them on is a chalk-white button like Send; the options are tall check boxes with a chalk tick. None of it uses marigold, mint or working blue: those stay with the agents.
+- A notification reads like the widget: "Agent-widget needs you" with "Fix the login bug: wants to use Bash" under it, "… has a question", or "… finished" with "…: your turn". It never shows a command.
 
 ## Writing to agents
 

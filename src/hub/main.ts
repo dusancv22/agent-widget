@@ -11,10 +11,11 @@ import { SettingsStore, settingsPath } from './settings';
 import { SessionStore } from './store';
 import { UsageMonitor } from './usage/monitor';
 import { AccessVerifier } from './remote/access';
-import { devicesPath, loadRemoteSettings, remoteLogPath, remoteSettingsPath, tunnelPidPath } from './remote/config';
+import { devicesPath, loadRemoteSettings, pushPath, remoteLogPath, remoteSettingsPath, tunnelPidPath } from './remote/config';
 import { TunnelRunner, findCloudflared } from './remote/tunnel';
 import { DeviceRegistry } from './remote/devices';
 import { RemoteDoor } from './remote/door';
+import { PushDesk } from './remote/push';
 import { AgentRunner } from './agents/runner';
 import { ProjectList } from './agents/projects';
 
@@ -30,6 +31,7 @@ const SWEEP_MS = 30_000;
  * Run with `npm run hub`, or let the desktop widget start it.
  */
 async function main(): Promise<void> {
+  const hubStartedAt = Date.now();
   const config = loadConfig();
   const log = createLogger();
   const version = readVersion();
@@ -48,6 +50,7 @@ async function main(): Promise<void> {
   settings.on('change', (next) => log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`));
   const usage = new UsageMonitor({ codexHome: codexHome(), log });
   const devices = new DeviceRegistry(devicesPath());
+  const push = new PushDesk({ file: pushPath(), store, devices, log });
   const runner = new AgentRunner({ store, desk: permissions, log });
   const projects = new ProjectList({ sessions: () => store.all().map((s) => ({ cwd: s.cwd, updatedAt: s.updatedAt })) });
   let door: RemoteDoor | undefined;
@@ -63,6 +66,7 @@ async function main(): Promise<void> {
     // Let go of held prompts first, so Claude Code is not left waiting on a closed hub.
     permissions.dispose();
     runner.dispose();
+    push.dispose();
     usage.dispose();
     tunnel?.stop();
     void door?.close();
@@ -88,6 +92,7 @@ async function main(): Promise<void> {
     devices,
     runner,
     projects,
+    push,
   });
 
   try {
@@ -131,7 +136,14 @@ async function main(): Promise<void> {
       const opening = new RemoteDoor({ settings: remote.settings, hub: server, devices, access, auditFile: remoteLogPath(), log });
       await opening.listen();
       door = opening;
-      log(`phone door open on 127.0.0.1:${remote.settings.port} for https://${remote.settings.hostname} (${remote.settings.allowedEmails.length} allowed account(s), ${devices.list().length} paired phone(s))`);
+      // Notifications start after the saved sessions were brought back and Codex's files were read
+      // once (that first read sets their times to now), so nothing from before the restart is
+      // announced again. A first pass that hangs does not keep them off for long.
+      const doorSettings = remote.settings;
+      void Promise.race([codex.firstPass, new Promise((resolve) => setTimeout(resolve, 30_000).unref())]).then(() =>
+        push.start({ subject: `https://${doorSettings.hostname}`, allowedEmails: doorSettings.allowedEmails, since: hubStartedAt }),
+      );
+      log(`phone door open on 127.0.0.1:${remote.settings.port} for https://${remote.settings.hostname} (${remote.settings.allowedEmails.length} allowed account(s), ${devices.list().length} paired phone(s), ${push.count()} with notifications)`);
       // The tunnel runs only while the door is open, as a child of the hub.
       if (remote.settings.tunnelConfig) {
         const binary = findCloudflared(remote.settings.cloudflared);

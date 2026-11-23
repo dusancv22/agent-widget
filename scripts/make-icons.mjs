@@ -2,6 +2,9 @@
 //   assets/icon.ico                        desktop shortcut icon, 16 to 256 px
 //   assets/icon.png                        256 px, for documents
 //   assets/tray.png, tray@1.5x, tray@2x    tray icon at 100, 150 and 200 % display scaling
+//   src/ui/public/icons/icon-192.png, icon-512.png    the phone app's icons (manifest, notifications)
+//   src/ui/public/icons/maskable-512.png              the same on a full-bleed tile, for round launcher masks
+//   src/ui/public/icons/badge-96.png                  status-bar badge for notifications, from badge.svg
 //
 // icon-small.svg is used up to 32 px and icon.svg above that. Run with `npm run icons`.
 // The results are committed, so this only needs running again when the artwork changes.
@@ -100,6 +103,27 @@ async function render() {
     fs.writeFileSync(path.join(assets, name), await rasterise(win, artFor(size), size));
     console.log(`wrote assets/${name} (${size} px)`);
   }
+
+  // The phone app. Launchers cut a maskable icon to a circle or squircle that keeps only the
+  // middle 80 %, so that one puts the whole tile, smaller, on a full-bleed copy of its gradient.
+  const web = path.join(root, 'src', 'ui', 'public', 'icons');
+  fs.mkdirSync(web, { recursive: true });
+  for (const size of [192, 512]) {
+    fs.writeFileSync(path.join(web, `icon-${size}.png`), await rasterise(win, full, size));
+    console.log(`wrote src/ui/public/icons/icon-${size}.png`);
+  }
+  const maskable = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">',
+    '<defs><linearGradient id="bleed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#21416A"/><stop offset="1" stop-color="#0C1A2D"/></linearGradient></defs>',
+    '<rect width="256" height="256" fill="url(#bleed)"/>',
+    full.replace('<svg ', '<svg x="28" y="28" width="200" height="200" '),
+    '</svg>',
+  ].join('');
+  fs.writeFileSync(path.join(web, 'maskable-512.png'), await rasterise(win, maskable, 512));
+  console.log('wrote src/ui/public/icons/maskable-512.png');
+  const badge = fs.readFileSync(path.join(assets, 'badge.svg'), 'utf8');
+  fs.writeFileSync(path.join(web, 'badge-96.png'), await rasterise(win, badge, 96));
+  console.log('wrote src/ui/public/icons/badge-96.png');
 }
 
 // Not a top-level await: Electron fires `ready` only after an ES module entry file has

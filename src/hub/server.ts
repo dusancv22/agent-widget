@@ -13,6 +13,7 @@ import { TOKEN_COOKIE, TOKEN_HEADER, type HubConfig, hubProof } from './config';
 import { DEFAULT_SETTINGS, type SettingsStore } from './settings';
 import type { SessionStore } from './store';
 import type { DeviceRegistry } from './remote/devices';
+import type { PushDesk } from './remote/push';
 import type { UsageMonitor } from './usage/monitor';
 
 /**
@@ -80,6 +81,7 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.woff2': 'font/woff2',
 };
 
@@ -105,6 +107,8 @@ export interface HubServerOptions {
   runner?: AgentRunner;
   /** Folders a new chat can be started in. */
   projects?: ProjectList;
+  /** Notifications on paired phones. Without it, phones cannot turn them on. */
+  push?: PushDesk;
 }
 
 /** Counters that show whether events are arriving. Read by `hub:status` and the proof test. */
@@ -308,8 +312,11 @@ export class HubServer {
       return send(res, 200, { paired: true });
     }
     if (scope === 'local') {
-      const handled = await this.handleLocalOnly(method, pathname, res);
+      const handled = await this.handleLocalOnly(method, pathname, req, res);
       if (handled) return;
+    }
+    if (pathname === '/api/push' || pathname === '/api/push/test') {
+      return this.handlePush(method, pathname, req, res, scope, context);
     }
     if (method === 'GET' && pathname === '/api/projects') {
       return send(res, 200, { projects: (await this.options.projects?.list()) ?? [] });
@@ -442,11 +449,63 @@ export class HubServer {
   }
 
   /**
-   * Routes for screens on the computer only: statistics, stopping the hub, and approving or
-   * refusing phones. They do not exist for the phone door.
+   * A phone's own notifications: `GET` their state and the hub's public key, `POST` a subscription
+   * and options (`{ subscription?, finished?, atComputer? }`), `DELETE` to turn them off, and
+   * `POST /api/push/test` for a test notification. Only a paired phone has notifications, so
+   * screens on the computer get "not found".
+   */
+  private async handlePush(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse, scope: Scope, context: ScreenContext): Promise<void> {
+    const push = this.options.push;
+    const deviceId = context.deviceId;
+    if (!push || scope !== 'remote' || !deviceId) return send(res, 404, { error: 'not found' });
+    if (pathname === '/api/push/test') {
+      if (method !== 'POST') return send(res, 405, { error: 'POST only' });
+      const result = await push.test(deviceId);
+      context.note?.(`test notification${result === 'ok' ? '' : ` (${result})`}`);
+      if (result === 'none') return send(res, 409, { ok: false, error: 'Notifications are off on this phone.' });
+      if (result === 'busy') return send(res, 429, { ok: false, error: 'Too many notifications this minute. Try again shortly.' });
+      if (result !== 'ok') return send(res, 502, { ok: false, error: result === 'gone' ? 'The push service no longer knows this phone. Turn notifications on again.' : 'The push service did not take the notification. Try again in a minute.' });
+      return send(res, 200, { ok: true });
+    }
+    if (method === 'GET') return send(res, 200, push.status(deviceId));
+    if (method === 'DELETE') {
+      const ok = push.unsubscribe(deviceId);
+      context.note?.(`notifications off${ok ? '' : ' (were off)'}`);
+      return send(res, 200, { ok: true });
+    }
+    if (method !== 'POST') return send(res, 405, { error: 'GET, POST or DELETE only' });
+    const body = await readJson(req);
+    if (body === undefined) return send(res, 400, { error: 'expected a JSON object' });
+    if (body.subscription !== undefined) {
+      const result = push.subscribe(deviceId, body);
+      context.note?.(result === 'ok' ? 'notifications on' : 'notifications refused');
+      if (result !== 'ok') return send(res, 400, { error: result.error });
+      return send(res, 200, push.status(deviceId));
+    }
+    const ok = push.setOptions(deviceId, body);
+    context.note?.(`notification options${ok ? '' : ' (off)'}`);
+    return ok ? send(res, 200, push.status(deviceId)) : send(res, 409, { error: 'Notifications are off on this phone.' });
+  }
+
+  /**
+   * Routes for screens on the computer only: statistics, stopping the hub, approving or
+   * refusing phones, and the desktop shell's report of whether the user is at the computer.
+   * They do not exist for the phone door.
    * @returns true when the request was one of them and has been answered
    */
-  private async handleLocalOnly(method: string, pathname: string, res: http.ServerResponse): Promise<boolean> {
+  private async handleLocalOnly(method: string, pathname: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
+    if (method === 'POST' && pathname === '/api/presence') {
+      // `{ idleSeconds, locked }` from the desktop shell, every 15 seconds. Phones stay quiet while the user is here.
+      const body = await readJson(req);
+      const idle = body?.idleSeconds;
+      if (typeof idle !== 'number' || !Number.isFinite(idle) || idle < 0 || typeof body?.locked !== 'boolean') {
+        send(res, 400, { error: 'expected { idleSeconds, locked }' });
+        return true;
+      }
+      this.options.push?.setPresence({ idleSeconds: Math.min(idle, 1e9), locked: body.locked });
+      send(res, 200, { ok: true });
+      return true;
+    }
     if (method === 'GET' && pathname === '/api/stats') {
       send(res, 200, { ...this.stats, screens: this.streams.size, sessions: this.options.store.visible().length });
       return true;
@@ -465,7 +524,8 @@ export class HubServer {
       return true;
     }
     if (method === 'GET' && pathname === '/api/devices') {
-      send(res, 200, { devices: this.options.devices?.list() ?? [] });
+      const push = this.options.push;
+      send(res, 200, { devices: (this.options.devices?.list() ?? []).map((d) => ({ ...d, notifications: push?.has(d.id) ?? false })) });
       return true;
     }
     if (method === 'POST' && pathname === '/api/devices/forget-all') {

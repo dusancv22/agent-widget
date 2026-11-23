@@ -205,6 +205,12 @@ export class DeviceRegistry extends EventEmitter<{ pairing: [PendingPairing[]]; 
     return this.waiting();
   }
 
+  /** The account a phone was paired with, while it is paired and has been used in the last 180 days. */
+  pairedEmail(id: string): string | undefined {
+    const device = this.devices.find((d) => d.id === id);
+    return device !== undefined && this.now() - device.lastSeenAt <= DEVICE_MAX_IDLE_MS ? device.email : undefined;
+  }
+
   /** Paired phones, without their key fingerprints. */
   list(): Array<Omit<PairedDevice, 'keyHash'>> {
     return this.devices.map(({ keyHash: _keyHash, ...rest }) => rest);

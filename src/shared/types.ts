@@ -286,6 +286,20 @@ export interface Conversation {
   truncated: boolean;
 }
 
+/** What a phone's page is told about its own notifications (`GET /api/push`). */
+export interface PushStatus {
+  /** The hub's public signing key (base64url), for `pushManager.subscribe`. */
+  publicKey: string;
+  /** The hub has a subscription for this phone. */
+  on: boolean;
+  /** Also announce chats that finished, not only those waiting for an answer. */
+  finished: boolean;
+  /** Also while the user is at the computer. */
+  atComputer: boolean;
+  /** First 16 hex characters of the SHA-256 of the subscribed address, so the page can tell whether its browser's subscription changed. */
+  endpointHash?: string;
+}
+
 /** Models a new chat can use. 'default' is whatever Claude Code is set to use. */
 export type ChatModel = 'default' | 'opus' | 'sonnet' | 'haiku';
 

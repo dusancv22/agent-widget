@@ -21,8 +21,9 @@ import { DEVICE_COOKIE, DEVICE_MAX_IDLE_MS, type DeviceRegistry, PAIRING_COOKIE,
  *
  * What a paired phone can then do is a short list: read the state and its live updates, answer
  * a prompt or a question, dismiss or mark a chat as seen, switch answering prompts off, read a
- * chat's thread and the project list, and start, write to and stop the hub's own chats. While
- * answering is off it answers nothing and cannot start or write to chats; it can still stop them.
+ * chat's thread and the project list, start, write to and stop the hub's own chats, and turn its
+ * own notifications on and off (push.ts). While answering is off it answers nothing and cannot
+ * start or write to chats; it can still stop them.
  * Hook events, statistics, stopping the hub, the paired-phone list and refusing pairings are not
  * reachable here, and the hub refuses them for the door a second time. A phone may not allow a
  * prompt it could not see in full (see phoneMayAllow in permissions.ts). Every change and every
@@ -39,6 +40,9 @@ const PHONE_ROUTES: Array<[string, RegExp]> = [
   ['GET', /^\/api\/sessions\/[^/]+\/conversation$/],
   ['GET', /^\/api\/projects$/],
   ['POST', /^\/api\/agents$/],
+  ['GET', /^\/api\/push$/],
+  ['POST', /^\/api\/push(\/test)?$/],
+  ['DELETE', /^\/api\/push$/],
 ];
 
 const CHANGES_PER_MINUTE = 60;

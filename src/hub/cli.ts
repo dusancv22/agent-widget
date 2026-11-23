@@ -153,14 +153,14 @@ async function main(): Promise<number> {
           console.log(`The hub refused (HTTP ${response.status}).`);
           return 1;
         }
-        const body = (await response.json()) as { devices?: Array<{ name: string; email: string; pairedAt: number; lastSeenAt: number }>; count?: number };
+        const body = (await response.json()) as { devices?: Array<{ name: string; email: string; pairedAt: number; lastSeenAt: number; notifications?: boolean }>; count?: number };
         if (forget) {
           console.log(`Unpaired ${body.count ?? 0} phone(s). They must pair again to use the phone door.`);
           return 0;
         }
         const list = body.devices ?? [];
         if (list.length === 0) console.log('No paired phones.');
-        for (const d of list) console.log(`${d.name}  ${d.email}  paired ${new Date(d.pairedAt).toLocaleString()}  last used ${new Date(d.lastSeenAt).toLocaleString()}`);
+        for (const d of list) console.log(`${d.name}  ${d.email}  paired ${new Date(d.pairedAt).toLocaleString()}  last used ${new Date(d.lastSeenAt).toLocaleString()}${d.notifications ? '  notifications on' : ''}`);
         return 0;
       } catch {
         if (command === 'devices-forget') {

@@ -299,6 +299,18 @@ Not covered yet: the real Cloudflare Tunnel and Access login (step 3), and a rea
 
 A few minutes later, with Wi-Fi off on the phone (the owner's report; the record does not show the network), the owner sent another message, allowed two more prompts (09:16:43 and 09:16:49 UTC), and sent a photo taken with the phone (`message, 1 picture(s)` at 09:17:18 UTC). Claude described the photo correctly and could read its small print, so shrinking it on the phone kept enough detail.
 
+## 18. Phone notifications (2026-11-23)
+
+Built without a Web Push package (`src/hub/remote/webpush.ts`, `push.ts`). Checked by `tests/push.test.ts` (36 tests):
+
+- **Encryption.** The hub reproduces the encrypted message of RFC 8291, appendix A, byte for byte from the RFC's keys and salt. Messages with fresh keys decrypt with the subscribing browser's key and with no other.
+- **Signature.** The VAPID token verifies with the hub's public key (ES256), names the push service's origin as audience, lasts 12 hours, and names the phone door's address, not an email address, as the contact. A key pair whose halves do not match is refused.
+- **Subscriptions.** Accepted for Google's, Mozilla's, Apple's and Microsoft's push services over HTTPS on the standard port. Plain HTTP, another port, a user name, look-alike hosts, `127.0.0.1` and `localhost` are refused, and so are keys of the wrong size or off the curve.
+- **When.** A prompt is announced after 5 seconds, once; one that is over within seconds is not. Nothing is sent while the user is at the computer; locking it announces at once, as do two idle minutes or a minute without a report from the shell. The same prompt held and let go is still one notification. Failed deliveries are tried three times in all. Nothing from before the hub started, before the phone subscribed, or before it turned finished chats on is announced; a prompt that came while the hub was starting is. Only phones of accounts on the door's list are notified; an unpaired phone, a 404 or 410 from the push service, or `dispose` ends them. Redirects are refused, and only the push service's host is ever logged.
+- **Routes.** Through the door a paired phone turns its notifications on, changes them, tests them and turns them off, and each step is in `remote.log` without the subscription's address. An unknown push service gets 400, an unpaired phone 401, another origin 403. The shell's presence report is refused through the door (404) and accepted locally, and the computer gets 404 for `/api/push`. The manifest is served before pairing, as `application/manifest+json`.
+
+Live so far: the hub was restarted on the new build and opened the door with "1 paired phone(s), 0 with notifications". The Notifications view was photographed at phone size from the running hub's own page, with the browser's push parts stubbed, in both states. The existing icons rendered byte for byte the same, and the new phone icons were checked by eye. A message through Google's push service to the owner's phone has not been seen yet (see "Not yet proven").
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
@@ -309,6 +321,7 @@ A few minutes later, with Wi-Fi off on the phone (the owner's report; the record
 | Plan usage over time | The numbers were checked once against the endpoint's own answer. Whether they keep matching `/usage` in Claude Code and the Codex app over days, and how often the endpoint may be asked, was not observed. | Compare the strip with `/usage` now and then. The hub logs when it switches between the endpoint and the Claude app's record. |
 | A prompt answered from the phone over mobile data | Section 16 covers the login, the tunnel and pairing on the owner's phone. Answering a held prompt or question from the phone, live updates over a long session, and Cloudflare rotating its keys were not observed yet. | Answer a real prompt from the phone, away from home Wi-Fi. |
 | A file edit allowed from the phone | Section 17 covers a chat started from the phone, follow-ups, commands allowed from it and a photo, also over mobile data. Allowing an edit, which the phone may only do when the prompt carries the whole change, was not observed. | Ask a chat to change a small file, check that the prompt shows the whole change, and allow it from the phone. |
+| Notifications on the real phone | The encryption matches RFC 8291's example and the whole path is tested against a stand-in push service, but no message has gone through Google's push service to the owner's phone, installing the page behind Cloudflare Access was not tried, and how Android draws the badge was not seen. | Turn notifications on from the phone (a test notification follows), lock the computer while a chat waits for permission, tap the notification, and add the page to the home screen. |
 | Text put into a VS Code chat's message box | The extension's link accepts `prompt` (read from its code), and the shell builds the link (tested). Whether the text lands in the right chat, also when that chat is not open, was not observed. | Use **Put in VS Code** on a VS Code chat's details. |
 | Codex seen live | The Codex adapter was written from session files recorded by the Codex desktop app (0.169) and is tested against synthetic files. No Codex session ran during the build. | Start a Codex task and check that a row appears and follows it. |
 | The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. With answering on, check that its own prompt and question card still appear while the widget can answer them: the hub holds prompts from the Claude app on the same assumption as VS Code, which the proofs did not cover. |
@@ -373,3 +386,21 @@ A separate review agent read the Phase 3 change: the project list, the runner, p
 | Stop works from a phone while answering is off | Kept on purpose: stopping is the safe direction. Documented. |
 
 The tests for these are in `tests/agents.test.ts` ("fixes from the code review") and `tests/permissions.test.ts`. After the fixes the live test of section 17 was run again on the new build, and a chat whose process ended with the previous hub was resumed from its transcript: asked what it had written, it answered "hello from the widget".
+
+### Review of phone notifications (2026-11-23)
+
+A separate review agent read the change: the push encryption and signing, the notifier, the routes and the door's list, the service worker and manifest, and the shell's presence report. It confirmed the encryption against RFC 8291 and the signature, the check of subscription addresses, that the signing key and the subscription addresses appear nowhere but `push.json` (only a host in the log, only a short hash to the phone), that no route is reachable through the door that should not be, and that the presence report cannot block or crash the widget. Its findings:
+
+| Finding | Outcome |
+|---|---|
+| One prompt could notify twice: the notice was keyed on the hub's request id, which comes and goes while the same prompt waits (let go after 25 minutes or when answering is switched off, or answered in VS Code before the tool has finished) | Fixed. The key is when the prompt began and the tool call's own fingerprint. |
+| A failed delivery was never tried again, so a network drop could lose a prompt for good | Fixed. Tried again after 30 and 60 seconds, three times in all. |
+| A hub restart could buzz the phone: Codex's first read sets its chats' times to now, and before the shell's first report the user counted as away. A prompt that came while the hub was starting was never announced. | Fixed. The notifier starts after Codex's first read, sends nothing before the shell has reported or 45 seconds have passed, and announces a prompt newer than the hub's start. |
+| Phones of an account taken off the door's list kept getting notifications | Fixed. Only phones of listed accounts are notified, and the others' subscriptions are dropped when the door opens. |
+| The push request followed redirects, which could lead around the list of push services | Fixed. Redirects are refused. |
+| The service worker's path check could be fooled by a tab character, which `URL` removes | Fixed. The link is resolved and must stay on the page's own origin. |
+| Safari ends a subscription after a few messages that show nothing, and the worker showed nothing while the page was in front; turning notifications on could also send a burst of older states | Fixed. Every message is shown, silently while the page is in front, and only states newer than the subscription are sent. |
+| `dispose` left timers and a listener behind | Fixed. |
+| `?open=` marked a chat as seen on the computer too, so a screenshot changed the state | Fixed. Only the phone page does that. |
+| The test route reported its own rate limit as a push service failure | Fixed: 429. |
+| A chat's title can be the start of the first instruction, and shows on the lock screen | Kept: the title is what tells chats of one project apart. Android can hide notification content on the lock screen. |

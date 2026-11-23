@@ -52,6 +52,11 @@ export function devicesPath(): string {
   return path.join(hubHome(), 'devices.json');
 }
 
+/** The signing key for phone notifications and the phones that turned them on. */
+export function pushPath(): string {
+  return path.join(hubHome(), 'push.json');
+}
+
 /** Every action taken through the phone door is recorded here. */
 export function remoteLogPath(): string {
   return path.join(hubHome(), 'remote.log');
