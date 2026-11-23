@@ -1,7 +1,7 @@
 import type { AgentSession, PendingQuestion, TaskItem } from '../../shared/types';
 import { deriveActivity, finishRunningSteps, newSession, setStatus, upsertStep } from '../session';
 import { clip, firstLine, str, tail } from '../text';
-import { describePermission, describeTool, isShellTool } from './describe';
+import { describeDetail, describePermission, describeTool, isShellTool } from './describe';
 
 /**
  * The JSON body Claude Code sends for a hook event. Only the fields the widget reads are
@@ -200,6 +200,7 @@ export function reduceClaudeHook(
           requestedAt: now,
           key: toolKey(toolName, payload.tool_input),
           agentId: agent,
+          detail: describeDetail(toolName, payload.tool_input),
         };
       }
       revive(session);
@@ -306,6 +307,12 @@ export function reduceClaudeHook(
       session.permission = undefined;
       session.question = undefined;
       session.subagents = 0;
+      if (session.host === 'widget') {
+        // A chat the hub runs ends its process after a quiet spell and resumes on the next
+        // message. For the user it is still open, until they dismiss it.
+        if (session.status !== 'idle') setStatus(session, 'idle', now);
+        break;
+      }
       session.unread = false;
       setStatus(session, 'ended', now);
       break;
@@ -364,7 +371,7 @@ export function toolKey(toolName: string, input: unknown): string {
  * Reads the questions out of an AskUserQuestion tool input, clipped for display. The
  * fingerprint of the whole input is kept, so a held request can be matched to it.
  */
-function parseQuestion(input: unknown, now: number): PendingQuestion {
+export function parseQuestion(input: unknown, now: number): PendingQuestion {
   const questions = (input as { questions?: unknown } | undefined)?.questions;
   const list = (Array.isArray(questions) ? questions : []).slice(0, MAX_QUESTIONS);
   const items = list.map((entry) => {

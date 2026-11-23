@@ -38,7 +38,11 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `store.ts` | `SessionStore`, the in-memory list of sessions. Announces every change. |
 | `persist.ts` | Saves the list to disk and reads it back after a restart. |
 | `settings.ts` | The user's settings (`~/.agent-widget/settings.json`), currently whether prompts can be answered from a screen. |
-| `claude/permissions.ts` | `PermissionDesk`: holds permission prompts and questions open so a screen can answer them, and lets go when the chat moves on. `buildAnswers` turns a screen's replies into Claude Code's answer format. |
+| `claude/permissions.ts` | `PermissionDesk`: holds permission prompts and questions open so a screen can answer them, and lets go when the chat moves on. Holds the prompts of the hub's own chats too (`holdCallback`). `buildAnswers` turns a screen's replies into Claude Code's answer format. |
+| `agents/runner.ts` | `AgentRunner`: runs the chats Agent Widget starts itself, through the Claude Agent SDK. |
+| `agents/projects.ts` | `ProjectList`: the folders a new chat can be started in. |
+| `agents/input.ts` | Checks an instruction from a screen: its text and its pictures. |
+| `claude/conversation.ts` | Reads a chat's latest messages from its transcript, for the thread on screens. |
 | `session.ts` | Helpers for building and updating a session object. |
 | `text.ts` | Small text helpers. |
 | `cli.ts` | Commands for installing hooks and checking or stopping the hub. |
@@ -65,7 +69,12 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `src/ui/` | The web UI: a React app built by Vite into `dist/ui` and served by the hub. |
 | `src/desktop/main.ts` | The Electron shell: window, tray, starting the hub. |
 | `src/desktop/preload.ts` | The few functions the page may call in the shell. |
-| `src/desktop/vscode.ts` | Bringing a VS Code chat tab to the front. |
+| `src/desktop/vscode.ts` | Bringing a VS Code chat tab to the front, optionally with text put into its message box. |
+| `src/ui/NewChat.tsx` | The New chat view: project, model, first instruction. |
+| `src/ui/Composer.tsx` | The box for writing to an agent, with pictures, Send and Stop. |
+| `src/ui/Thread.tsx` | A chat's latest messages in the detail view. |
+| `src/ui/chat.ts` | The calls for new chats, messages and threads, and shrinking photos before they are sent. |
+| `src/ui/keyboard.ts` | Borrowing keyboard focus for a text box in the unfocusable desktop window. |
 | `src/ui/drag.ts` | Moving the widget and setting its height by dragging. |
 | `src/ui/appearance.ts` | Each chat's character: a colour per project and a shape per chat, distinct within a project and repeated on screen only once all shapes are in use. |
 
@@ -92,6 +101,7 @@ A **host** is the program a session runs in. It decides how the widget labels th
 | `desktop` | Transcript `entrypoint` is `claude-desktop` | Not yet |
 | `terminal` | Transcript `entrypoint` is `cli` | No |
 | `sdk` | Transcript `entrypoint` starts with `sdk` | No |
+| `widget` | Set by the hub for the chats it starts itself (their transcripts say `sdk-ts`, but the hub's label stays) | Not needed: written to from the widget or the phone |
 | `codex-desktop`, `codex-vscode`, `codex-cli` | Codex `originator` field | Not yet |
 
 Adding a provider means writing an adapter that calls `store.mutate(...)`. Nothing in the server or the UI needs to change.
@@ -196,6 +206,30 @@ The proof that this is safe is in [PROOF-TEST.md](PROOF-TEST.md), sections 10 to
 
 **Typing an answer.** The widget window never takes keyboard focus, so clicking it does not interrupt typing elsewhere. A typed answer is the one exception. Clicking **Type your own answer**, or the text box, asks the shell to make the window focusable and focus it (`lendKeyboard` in `src/desktop/main.ts`). Sending, Escape, or clicking anywhere else makes it unfocusable again, and after sending, focus goes back to the window below. On Windows, making a window focusable also puts it in the taskbar, so the shell takes it out again straight away.
 
+### Chats the widget starts
+
+The user can start a new Claude Code chat in one of their projects from the widget or the phone, and keep writing to it there. The chat runs on the computer, in the project's folder, exactly like a chat in VS Code would: same Claude login, same settings, same CLAUDE.md files, same hooks.
+
+```
+screen ──POST /api/agents──▶ hub: ProjectList.find ─▶ AgentRunner.start ─▶ Agent SDK query()
+                                                                              │ Claude Code (claude.exe)
+   ◀── session (host "widget") ── store ◀── hook events (steps, Stop, …) ──────┤
+   ◀── prompt with requestId ──── PermissionDesk.holdCallback ◀── canUseTool ──┘
+```
+
+1. **Where.** `ProjectList` builds the list from the projects in `~/.claude.json`, the transcript folders in `~/.claude/projects` (for when each was last used), the folders of the chats the hub shows, and other project folders next to those (children with `.git`, `package.json`, `CLAUDE.md` and the like, in a folder that holds at least two known projects). The home folder, `AppData` (temporary folders and scratch workspaces), `.claude` folders (worktrees), `node_modules` and Windows are left out. A chat can only be started in a folder on this list, compared without regard to case, after the path is written one way and `..` is refused. Each folder is marked trusted when Claude Code was told to trust it or a folder above it (`hasTrustDialogAccepted` in `~/.claude.json`). A phone can only start chats in trusted folders; in an untrusted one Claude Code runs without that folder's own settings and hooks, and its CLAUDE.md could steer an agent whose prompts are being approved on a small screen. All file checks are asynchronous and give up after 2 seconds, so a slow drive never holds up hook events.
+2. **How it runs.** `AgentRunner` calls the SDK's `query()` with a fresh session id (a UUID chosen by the hub), `cwd` set to the project, `permissionMode: 'default'` (always: it overrides a `defaultMode` in the user's settings), the user, project and local settings, and Claude Code's own system prompt. The environment is the hub's without the variables that would make Claude Code think it runs inside another session or VS Code (`CLAUDE_*` and `CLAUDECODE`, except settings a user sets on purpose such as `CLAUDE_CODE_GIT_BASH_PATH`) and without `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so the chat uses the Claude login like the user's other chats instead of billing an API key. The SDK's own `claude.exe` (from `@anthropic-ai/claude-agent-sdk-win32-x64`) is used. The SDK is an ES module and is loaded with `import()` on first use.
+3. **The session.** The runner puts the session in the store before Claude Code starts, with host `widget` and the first line of the instruction as its title. From then on the hooks report it like any other chat. The transcript says `sdk-ts`, but a known host is never replaced.
+4. **Input.** The chat's input is a queue that stays open between turns. Each instruction is one SDK user message: the pictures as base64 image blocks, then the text. A message sent while a turn runs waits in the queue.
+5. **Prompts.** Claude Code asks the SDK's `canUseTool` before anything that needs permission. The runner hands each request to `PermissionDesk.holdCallback`, one at a time per chat. The desk puts the prompt (or question) on the session with a `requestId`, its summary and, for an edit or a long command, its full detail, and resolves the callback when a screen answers: allow with the original input (or with the `answers` for a question), or deny. The same phone rules apply as for other chats. Since nothing else can answer these prompts, they are held whatever the "answer prompts" setting says, they wait up to 12 hours, and if the `PermissionRequest` hook replaces the prompt on the session the desk shows it again. Stopping the turn, dismissing the chat, the 12 hours and stopping the hub deny it, and take the prompt off the session. A prompt without a request id on the same session (a subagent's prompt reported by its hook, which the runner holds next) is taken off while a held one is shown, so it cannot hide it.
+6. **End of a turn.** The Stop hook normally reports it. The runner reports it too, from the SDK's `result` message, for turns that end without a Stop hook: a turn stopped from a screen, an error, a computer without the hooks.
+7. **Quiet chats.** A chat's process is closed after 30 minutes with no turn running and nothing waiting for an answer. Claude Code then sends `SessionEnd`, which for a `widget` chat means idle, not closed. The next message resumes the conversation from its transcript (`resume`), also after the hub restarted. At most six chats run a process at once; at the limit, the chat that has been quiet longest is closed to make room. Dismissing a chat ("Close chat") stops its process. A chat that was busy when the hub stopped is shown as stopped after the restart, with a note to send a message to carry on.
+8. **Stop.** `POST /api/sessions/:id/interrupt` calls the SDK's `interrupt()`, like Escape in a chat. A prompt it was waiting on is denied.
+
+**The thread.** `GET /api/sessions/:id/conversation` reads the last 2 MB of a Claude Code chat's transcript and returns up to 60 messages: what the user wrote (with the number of pictures) and what Claude answered in words. Tool calls and their results, subagents, meta lines and Claude Code's tagged lines are left out; one reply written as several lines is joined. Screens fetch it when the detail view opens and again when the session changes, at most every 1.5 seconds. It works for every Claude Code chat, so a phone can read what a VS Code chat answered.
+
+**Writing to other chats.** Only the hub's own chats take messages from screens. For a VS Code chat, the desktop widget offers a box that opens the chat with the text already in its message box, through the extension's link `vscode://anthropic.claude-code/open?session=<id>&prompt=<text>` (at most 1500 characters, checked by the shell); the user sends it there. On a phone, the detail view of a VS Code chat explains how to continue it in the Claude app with Claude Code's Remote Control (`/remote-control`).
+
 ### Plan usage
 
 The widget shows how much of each subscription's limits is used, and when each window starts over. Screens get the numbers in the snapshot (`usage`) and in `usage` events, like everything else.
@@ -238,9 +272,14 @@ The server listens on `127.0.0.1:47615` only.
 | `POST /api/sessions/:id/permission` | Token | Answers a held prompt: `{ "requestId": "...", "decision": "allow" \| "deny" }`. 200 when the answer was sent, 409 when the prompt was already settled. |
 | `POST /api/sessions/:id/question` | Token | Answers a held question: `{ "requestId": "...", "answers": [{ "choices": [1] }, { "choices": [0, 2], "text": "..." }] }`, one entry per question, options by position. 200 when sent, 400 when the answers do not fit the question (it stays open), 409 when it was already settled. |
 | `GET /api/settings`, `POST /api/settings` | Token | Reads or changes the settings, such as `{ "answerPrompts": true }`. Screens are told about a change on the event stream. |
+| `GET /api/projects` | Token | Folders a new chat can be started in, most recently used first: `{ projects: [{ path, name, lastUsedAt? }] }`. |
+| `POST /api/agents` | Token | Starts a chat: `{ project, text, images?: [{ mediaType, data }], model?: "default" \| "opus" \| "sonnet" \| "haiku" }`. 200 with `{ id }`; 400 for a folder not on the list or an instruction that does not pass the checks; 429 when six chats are running; 403 from a phone while answering is off. |
+| `POST /api/sessions/:id/message` | Token | Sends a follow-up `{ text, images? }` to one of the hub's own chats. 409 for other chats; 403 from a phone while answering is off. |
+| `POST /api/sessions/:id/interrupt` | Token | Stops the turn one of the hub's chats is running. |
+| `GET /api/sessions/:id/conversation` | Token | The chat's latest messages from its transcript: `{ entries: [{ role, text, at?, images? }], truncated }`. 404 for chats without a Claude Code transcript. |
 | `POST /api/shutdown` | Token, computer only | Stops the hub. |
 | `GET /api/pair/status` | Token, or the phone door | `{ "paired": true }` on the computer. Through the phone door, whether this phone is paired or its request is waiting. |
-| `POST /api/pairing/:id/approve`, `…/refuse` | Token, computer only | Approves or refuses a phone that asked to pair. |
+| `POST /api/pairing/:id/refuse` | Token, computer only | Refuses a phone that asked to pair. There is no approve route: a phone pairs by typing the code the computer shows. |
 | `GET /api/devices`, `POST /api/devices/forget-all` | Token, computer only | Lists paired phones, or unpairs all of them. |
 | `GET /` and other paths | None | The built UI files from `dist/ui`. |
 
@@ -260,6 +299,7 @@ The hub handles sensitive data (shell commands and their output) and, in a later
 - **Host check.** Requests whose `Host` header is not `127.0.0.1` or `localhost` are refused. This blocks DNS rebinding, where a web page tricks the browser into calling the hub under another name.
 - **Origin check.** State-changing requests that carry an `Origin` other than the hub's own are refused, so a web page cannot send commands with the user's cookie.
 - **No cross-origin access.** The server sends no CORS headers.
+- **New chats ask before acting.** A chat the hub starts always runs with `permissionMode: 'default'`, only in a folder on the project list, and never with a setting that skips prompts. An instruction may not start with `/` or `!` (Claude Code's own commands). Pictures must be JPEG, PNG, GIF or WebP, checked by their first bytes, at most four and about 3.7 MB each. Instruction texts and pictures are not logged.
 - **Answering is opt-in and narrow.** The hook endpoint returns an empty `200` ("no opinion") for every call, except a permission prompt or a question from a chat in VS Code or the Claude app's Code tab while the user has turned on answering from the widget. Such a call is kept open until the user answers in the widget, or the chat moves on. The answer is only sent for the exact prompt it was for (the request id), so a late or repeated click changes nothing. Answers to questions are checked against the original question and are not logged. Plan approvals and terminal sessions are never answered from the hub.
 - **Static files.** Paths are resolved inside `dist/ui` and anything outside is refused. The page is sent with a content security policy that only allows its own files and connections to the hub, and forbids framing.
 - **No caching.** API responses are marked `no-store`.
@@ -283,7 +323,7 @@ Every request through the door must pass, in this order:
 4. **For changes,** the page's own origin (`https://<hostname>`), and at most 60 a minute per account.
 5. **A paired phone**, for everything but the page's files and pairing itself. Its device key comes in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, this host only). The hub keeps only the key's SHA-256, ties it to the account the phone signed in with, renews the cookie whenever the page loads, and forgets a phone unused for 180 days.
 
-A paired phone can then reach only a short list: the state and its live updates, switching answering off (never on), answering a prompt or a question, and dismissing or marking a chat as seen. A phone may only allow a prompt it could see in full: a short command or a read whose summary was not cut short, and nothing that touches Claude Code's settings (`phoneMayAllow` in `claude/permissions.ts`). File edits, long commands and tool calls show "decide this one at the computer" on the phone, and the hub refuses an Allow for them. A phone can always deny.
+A paired phone can then reach only a short list: the state and its live updates, switching answering off (never on), answering a prompt or a question, dismissing or marking a chat as seen, reading a chat's thread, the project list, and starting, writing to and stopping the hub's own chats. A phone may only allow a prompt it could see in full: a short command (up to 100 characters, plain spacing) or a read whose summary was not cut short, or an edit, new file or longer command whose whole text the prompt carries as its detail (at most 6000 characters). Nothing with invisible characters (bidirectional controls, zero-width characters), and nothing that touches Claude Code's settings or login, `.mcp.json`, git hooks or git config, or asks to leave the sandbox (`phoneMayAllow` in `claude/permissions.ts`). On a phone the summary and the detail are always readable to their end. Anything else (a longer edit, an MCP tool call, a subagent) shows "decide this one at the computer" on the phone, and the hub refuses an Allow for it. A phone can always deny. While answering is off, a phone answers nothing and cannot start or write to chats; it can still stop the hub's own chats, the safe direction. Switching answering off also lets go of every prompt already held from a VS Code or Claude app chat. A phone can read the thread of any Claude Code chat: reading what a VS Code agent answered is one of the reasons for the phone page.
 
 A phone's live stream lasts at most 15 minutes, or until its login token expires, and then reconnects through every check again. A phone keeps at most four streams. Unpairing closes its streams at once. Hook events, statistics, stopping the hub, the paired-phone list and approving phones are not reachable, and the hub refuses them for the door a second time (`Scope` in `server.ts`). Phones asking to pair are only shown to screens on the computer. Nothing anywhere can switch an agent into a mode that skips permissions.
 
@@ -305,7 +345,7 @@ A phone's live stream lasts at most 15 minutes, or until its login token expires
 - **Height.** Dragging the grip at the bottom gives the panel a fixed height, which the window then follows. The page keeps receiving pointer events while the cursor is outside the window because it captures the pointer. The chosen height is remembered in the page's local storage.
 - **Position.** Saved to `~/.agent-widget/window.json` when the widget is moved. A saved position that is no longer on any screen is ignored.
 - **Hub lifecycle.** The shell starts the hub as a separate detached process if it is not running, and checks every 15 seconds that it still is.
-- **Jump to a chat.** For a VS Code session the shell first asks VS Code to bring the window with the session's folder forward, then opens `vscode://anthropic.claude-code/open?session=<id>`. The extension focuses the chat tab if it is already open. The first step matters with several VS Code windows open: the link is handled by whichever window was used last, and it only finds chats that belong to the folder open in that window.
+- **Jump to a chat.** For a VS Code session the shell first asks VS Code to bring the window with the session's folder forward, then opens `vscode://anthropic.claude-code/open?session=<id>` (with `&prompt=<text>` when the user wrote something to put into the chat's message box). The extension focuses the chat tab if it is already open. The first step matters with several VS Code windows open: the link is handled by whichever window was used last, and it only finds chats that belong to the folder open in that window.
 
 ## Building
 
@@ -318,6 +358,6 @@ The Node side is CommonJS because that is the simplest fit for Electron's main a
 
 ## Testing
 
-`npm test` runs the Vitest suite in `tests/`. It covers the reducers and their status rules, the tool describer, the hook installer (including on-disk behaviour), the transcript reader, start-up discovery, the Codex watcher (against temporary files), the session store, the HTTP server (authentication, origin and host checks, identity proof, the event stream, static files) and the UI's pure logic (ordering, labels, size limits).
+`npm test` runs the Vitest suite in `tests/`. It covers the reducers and their status rules, the tool describer, the hook installer (including on-disk behaviour), the transcript reader, start-up discovery, the Codex watcher (against temporary files), the session store, the HTTP server (authentication, origin and host checks, identity proof, the event stream, static files), the UI's pure logic (ordering, labels, size limits), and the hub's own chats (`tests/agents.test.ts`: the project list, instruction and picture checks, prompt details, the thread reader, the runner against a stand-in for the SDK, the API with its phone rules, and the VS Code pre-fill).
 
 Not covered by automated tests: the React components and the Electron shell. They were checked with screenshots (`scripts/screenshot.mjs`) and with real mouse input sent to the running widget. See [PROOF-TEST.md](PROOF-TEST.md).

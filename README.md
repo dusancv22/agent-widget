@@ -33,7 +33,7 @@ Version 0.1.0 covers **monitoring**:
 - a button that brings the right VS Code chat tab to the front
 - move the widget, set its height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
 
-Not built yet: answering a question from the widget, starting agents, and the phone web app. See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
+Since then: answering questions from the widget, plan usage bars, the phone web app (see "From your phone"), and starting new chats in your projects from the widget or the phone, with a thread and a message box that takes pictures (see "Starting a chat from here"). See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
 
 ## Requirements
 
@@ -91,9 +91,21 @@ Order in the list: blocked agents first (longest wait at the top), then newly fi
 
 **Colour is the project.** Every chat working in the same folder has the same colour, on its character and on the small square before the project name, so chats that belong together are easy to spot, also in the collapsed strip. Chats get different shapes, out of twelve solids: always within a project, and across the whole list until all twelve are in use. A project keeps its colour from day to day.
 
+## Starting a chat from here
+
+The **+** in the header opens **New chat**. Pick one of your projects (the ones Claude Code has worked in, most recent first, plus the other repositories next to them; the ones Claude Code has never opened are marked, and can only be started from the computer), optionally a model, write what Claude should do, attach pictures if they help, and press **Start chat**. It works the same on the phone.
+
+- The chat runs on your computer, in that project's folder, with your Claude login, your settings and the project's CLAUDE.md, like a chat in VS Code. It shows up in the list as "<project> in Agent Widget".
+- It always asks before acting. Its permission prompts and questions appear on its row, on the computer and on the phone, with the same rules as other chats. A prompt for an edit shows the whole change, so it can be allowed from the phone when it fits on the screen.
+- Its details show the chat's messages and a box to reply, with pictures and a **Stop** button while it works. On a computer, Enter sends and Shift+Enter starts a new line. Pictures can also be pasted or dropped onto the box, and are shrunk before sending.
+- **Close chat** stops it and removes it from the list. A chat left alone for 30 minutes pauses its process and picks up where it was with the next message, also after a restart.
+- Messages starting with `/` or `!` (Claude Code's own commands) are not sent from here.
+
+For a **VS Code chat**, the details on the computer have a box too: **Put in VS Code** opens the chat with your text in its message box, and you send it there. To write to a VS Code chat from the phone, type `/remote-control` in it in VS Code and continue it in the Claude app. Every Claude Code chat's details show its latest messages, so you can read what an agent answered from the phone.
+
 ## From your phone
 
-Open **https://agents.howtorhino.com** on your phone. Cloudflare asks for your email and sends you a code. Only `dusan@howtorhino.com` is let in, and you stay signed in for a week. The first time, pair the phone: tap **Ask the computer for a code**, and type the code the widget on your computer shows. After that you see the same list as on the computer, and can answer prompts and questions. Short commands and reads can be allowed from the phone; file edits and long commands are allowed at the computer, but can be denied from the phone. Answering can be switched off from the phone, but only switched on at the computer.
+Open **https://agents.howtorhino.com** on your phone. Cloudflare asks for your email and sends you a code. Only `dusan@howtorhino.com` is let in, and you stay signed in for a week. The first time, pair the phone: tap **Ask the computer for a code**, and type the code the widget on your computer shows. After that you see the same list as on the computer, can answer prompts and questions, read what each chat said, and start chats of your own (see "Starting a chat from here"). Commands, reads and edits can be allowed from the phone when the phone shows all of them; anything longer, and tool calls such as MCP servers, are allowed at the computer but can be denied from the phone. Answering can be switched off from the phone, but only switched on at the computer. While it is off, the phone cannot start or write to chats either.
 
 It works while the computer is on and the widget (or the hub) is running: the hub runs the tunnel. `npm run devices` lists paired phones, and `npm run devices:forget` unpairs all of them. `~/.agent-widget/remote.log` records everything done from a phone.
 

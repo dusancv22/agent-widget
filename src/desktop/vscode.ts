@@ -12,9 +12,35 @@ export function isSessionId(value: unknown): value is string {
   return typeof value === 'string' && SESSION_ID.test(value);
 }
 
-/** The link the Claude Code extension handles. It focuses the chat tab if it is already open. */
-export function claudeSessionUrl(sessionId: string): string {
-  return `vscode://anthropic.claude-code/open?session=${encodeURIComponent(sessionId)}`;
+/** Longest text the widget puts into a VS Code chat's input box. Links have a length limit. */
+export const MAX_PREFILL_CHARS = 1500;
+/**
+ * Longest text once written into the link. Windows passes at most 2081 characters to the
+ * program that opens a link, and the rest of the link takes about 90.
+ */
+export const MAX_PREFILL_ENCODED = 1900;
+
+/**
+ * Checks text from the page that is to be put into a chat's input box: a string of at most
+ * MAX_PREFILL_CHARS (MAX_PREFILL_ENCODED in the link), without control characters other than
+ * line breaks and tabs. Pure.
+ * @returns the text, or undefined when there is none or it does not pass
+ */
+export function cleanPrefill(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  if (!text || text.length > MAX_PREFILL_CHARS || encodeURIComponent(text).length > MAX_PREFILL_ENCODED) return undefined;
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)) return undefined;
+  return text;
+}
+
+/**
+ * The link the Claude Code extension handles. It focuses the chat tab if it is already open,
+ * and with `prompt` it puts that text into the chat's input box, for the user to send.
+ */
+export function claudeSessionUrl(sessionId: string, prompt?: string): string {
+  const base = `vscode://anthropic.claude-code/open?session=${encodeURIComponent(sessionId)}`;
+  return prompt ? `${base}&prompt=${encodeURIComponent(prompt)}` : base;
 }
 
 interface VsCodeCli {
@@ -59,8 +85,9 @@ function safeReaddir(dir: string): string[] {
  * brought forward first, then the link is opened.
  *
  * @param openExternal function that opens a URL with the operating system (Electron's shell.openExternal)
+ * @param prompt text to put into the chat's input box (checked with cleanPrefill first)
  */
-export function openClaudeSessionInVsCode(sessionId: string, cwd: string, openExternal: (url: string) => void): void {
+export function openClaudeSessionInVsCode(sessionId: string, cwd: string, openExternal: (url: string) => void, prompt?: string): void {
   // Looked up once: the PATH does not change while the widget runs.
   cachedCli ??= { value: findVsCodeCli() };
   const cli = cachedCli.value;
@@ -80,9 +107,9 @@ export function openClaudeSessionInVsCode(sessionId: string, cwd: string, openEx
     } catch {
       // Fall through: the link alone still works when only one VS Code window is open.
     }
-    setTimeout(() => openExternal(claudeSessionUrl(sessionId)), FOCUS_DELAY_MS);
+    setTimeout(() => openExternal(claudeSessionUrl(sessionId, prompt)), FOCUS_DELAY_MS);
   } else {
-    openExternal(claudeSessionUrl(sessionId));
+    openExternal(claudeSessionUrl(sessionId, prompt));
   }
 }
 

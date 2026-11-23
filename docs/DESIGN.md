@@ -163,6 +163,11 @@ The same page runs in a phone's browser (Phase 4). Below 600 px wide, and only o
 - Text is 14 px, and the answer box is 16 px, because phone browsers zoom in on smaller text boxes when they are tapped.
 - The header and the usage strip keep clear of the notch and the home bar (`env(safe-area-inset-*)`).
 - Things only the desktop can do are not shown: the strip view, opening a chat, and notes about opening chats.
+- The message box is 16 px for the same reason, Enter makes a new line (a phone keyboard has no Shift+Enter habit), and the attach button offers the camera.
+
+## Writing to agents
+
+The New chat view and the message box under a chat's details use the panel's own vocabulary: the sunken background for text boxes, chalk lines, the drafting typeface. Sending is a neutral act, so **Send** and **Start chat** are chalk white on the panel, and the chosen model is drawn the same way. None of them use marigold, mint or working blue. In the thread, the user's messages carry a chalk rule on their left and Claude's are plain, so the two read apart without bubbles. The whole text of an edit waiting for permission is shown in a scrollable monospace box under its one-line summary.
 
 ## Plan usage
 
@@ -174,6 +179,6 @@ A quiet strip at the bottom of the panel, on the sunken background, so it never 
 - Colour is the project, shape is the chat. Do not pick colours per chat again.
 - Only rows that need the user may change position. Working and seen agents stay where they are.
 - Keep the row to three lines. Extra information belongs in the detail view.
-- The widget window never takes keyboard focus, except while the user types an answer to a question. That is why moving and resizing are done by hand in `src/ui/drag.ts`: the usual CSS drag region does nothing in such a window.
+- The widget window never takes keyboard focus, except while the user types (an answer, a project search, a message). Text boxes borrow it through `src/ui/keyboard.ts`. That is why moving and resizing are done by hand in `src/ui/drag.ts`: the usual CSS drag region does nothing in such a window.
 - In a question, a chosen option is drawn in marigold. That is not a second meaning: the whole question sits in the "blocked on you" state.
 - The same UI will run in a phone browser. Anything that only works in the desktop shell must go through `window.agentWidget` (see `src/ui/bridge.ts`) and be hidden when it is absent.

@@ -111,11 +111,22 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 
 ## Phase 3: hub-run agents
 
-- [ ] Add the Claude Agent SDK and run one session from the hub
-- [ ] Start a new agent from the widget: choose a folder, type a prompt
-- [ ] Show the conversation of a hub-run agent in the detail view
-- [ ] "Continue from a copy" for an existing chat
-- [ ] Open a hub-run session as a VS Code tab
+Agreed split (2026-11-22): existing VS Code chats are continued from the phone with Claude Code's Remote Control in the Claude app; Agent Widget starts new chats in existing projects itself.
+
+- [x] Add the Claude Agent SDK and run sessions from the hub (`src/hub/agents/runner.ts`, always `permissionMode: 'default'`)
+- [x] Project list: recent projects first, plus the repositories next to them; chats only start in listed folders
+- [x] Start a new chat from the widget or the phone: project, model, instruction, pictures
+- [x] Prompts and questions of these chats on every screen, with the phone rules; the kill switch covers them
+- [x] Show the conversation in the detail view, for every Claude Code chat (from its transcript)
+- [x] Follow-up messages with pictures, Stop, Close chat; resume after the process closed or the hub restarted
+- [x] Full text of an edit on its permission prompt, so a phone can allow an edit it has seen
+- [x] VS Code chats: put text into the chat's message box from the desktop widget
+- [x] VS Code chats on the phone: a pointer to Remote Control in the Claude app
+- [x] Live test with Haiku: a held Write prompt allowed, the file written, a second turn (docs/PROOF-TEST.md, section 17)
+- [x] Independent code review, every finding fixed or kept on purpose (docs/PROOF-TEST.md, "Review of chats started by the hub"); resume after a hub restart checked live
+- [ ] Owner: start a chat from the phone over mobile data and allow an edit from it
+- [ ] Owner: check that "Put in VS Code" lands the text in the right chat's message box
+- [ ] Later: "Continue from a copy" of an existing chat (fork), and opening a hub chat as a VS Code tab
 
 ## Phase 4: phone web app
 

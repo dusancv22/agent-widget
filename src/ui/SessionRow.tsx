@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useState } from 'react';
-import { type AgentSession, type PromptDecision, type QuestionReply, type TaskItem, canAnswerFromScreen, isYourTurn, needsAttention, taskProgress } from '../shared/types';
+import { type AgentSession, type PromptDecision, type QuestionReply, type TaskItem, canAnswerFromScreen, canInstruct, isYourTurn, needsAttention, taskProgress } from '../shared/types';
 import type { Look } from './appearance';
 import { canOpen } from './bridge';
 import type { AnswerResult } from './hub';
@@ -106,6 +106,9 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
   const what = session.status === 'asking' ? 'questions' : 'prompts';
   // A phone may only allow what it can see in full (the hub decides, see phoneMayAllow).
   const phoneMayNotAllow = prompt.onPhone && permission?.phoneMayAllow === false;
+  // While answering is off, a phone answers nothing (the hub refuses it too).
+  const ourChat = canInstruct(session.host);
+  const phoneLocked = prompt.onPhone && !prompt.enabled;
 
   const send = async (decision: PromptDecision): Promise<void> => {
     setSending(decision);
@@ -113,12 +116,12 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
     const result = await prompt.answer(decision);
     if (result === 'ok') return;
     setSending(null);
-    if (result === 'gone') setProblem(`Already answered in ${host}.`);
-    else if (result === 'refused') setProblem('Decide this one at the computer.');
+    if (result === 'gone') setProblem(ourChat ? 'Already answered.' : `Already answered in ${host}.`);
+    else if (result === 'refused') setProblem(phoneLocked ? 'Answering from screens is off. Turn it on in the widget on your computer.' : 'Decide this one at the computer.');
     else setProblem('Could not reach the hub. Try again.');
   };
 
-  if (heldQuestion) {
+  if (heldQuestion && !phoneLocked) {
     return (
       <div className="ask">
         <QuestionForm question={heldQuestion} host={host} onOpen={canJump ? onOpen : undefined} send={prompt.answerQuestion} />
@@ -129,6 +132,7 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
   return (
     <div className="ask">
       {session.status === 'needs_permission' && permission && <code className="ask__command">{permission.summary}</code>}
+      {session.status === 'needs_permission' && permission?.detail && <pre className="ask__detail">{permission.detail}</pre>}
       {session.status === 'asking' &&
         question?.items.map((item, i) => (
           <div className="ask__item" key={i}>
@@ -147,10 +151,10 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
         ))}
       {heldHere ? (
         <div className="ask__actions">
-          <button type="button" className="btn btn--signal" disabled={sending !== null || phoneMayNotAllow} onClick={() => void send('allow')}>
+          <button type="button" className="btn btn--signal" disabled={sending !== null || phoneMayNotAllow || phoneLocked} onClick={() => void send('allow')}>
             {sending === 'allow' ? 'Allowing…' : 'Allow'}
           </button>
-          <button type="button" className="btn" disabled={sending !== null} onClick={() => void send('deny')}>
+          <button type="button" className="btn" disabled={sending !== null || phoneLocked} onClick={() => void send('deny')}>
             {sending === 'deny' ? 'Denying…' : 'Deny'}
           </button>
           {canJump && (
@@ -166,8 +170,9 @@ export function AttentionBlock({ session, onOpen, prompt }: { session: AgentSess
       ) : (
         <p className="ask__more">Answer it in the {host}.</p>
       )}
-      {heldHere && phoneMayNotAllow && !problem && (
-        <p className="ask__hint">This one can only be allowed at the computer, because the phone cannot show all of it (a file edit, a long command or a tool call). You can deny it here.</p>
+      {(heldHere || heldQuestion) && phoneLocked && !problem && <p className="ask__hint">Answering from screens is off. Turn it on in the widget on your computer.</p>}
+      {heldHere && phoneMayNotAllow && !phoneLocked && !problem && (
+        <p className="ask__hint">This one can only be allowed at the computer: the phone cannot show all of it, or it changes Claude Code's own settings. You can deny it here.</p>
       )}
       {problem && (
         <p className="ask__problem" role="status">

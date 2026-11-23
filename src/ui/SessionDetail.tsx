@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react';
-import { type AgentSession, type TaskItem, isYourTurn } from '../shared/types';
+import { type AgentSession, type TaskItem, canInstruct, isYourTurn } from '../shared/types';
 import { canOpen } from './bridge';
+import { interruptChat, sendMessage } from './chat';
+import { Composer } from './Composer';
+import { Thread } from './Thread';
 import { effortName, hostLabel, modelName, modelTooltip, whereLabel } from './format';
 import { Icon, StepIcon, StepState } from './icons';
 import type { Look } from './appearance';
@@ -9,6 +12,12 @@ import { Solid } from './Solid';
 
 /** How many of the latest steps the detail view lists. */
 const STEPS_SHOWN = 7;
+/** Longest follow-up instruction to a chat run from here. The hub refuses longer ones. */
+const MAX_MESSAGE_CHARS = 20_000;
+/** Longest text put into a VS Code chat's message box. Must match MAX_PREFILL_CHARS in the shell. */
+const MAX_PREFILL_CHARS = 1500;
+/** Longest text once written into the link. Must match MAX_PREFILL_ENCODED in the shell. */
+const MAX_PREFILL_ENCODED = 1900;
 
 function taskState(status: TaskItem['status']): 'running' | 'done' | undefined {
   if (status === 'completed') return 'done';
@@ -28,10 +37,15 @@ export interface SessionDetailProps {
   onDismiss: () => void;
 }
 
-/** Everything known about one agent: its plan, its latest steps and its last shell command. */
+/**
+ * Everything known about one agent: its plan, its latest steps, its last shell command, the
+ * chat's latest messages, and a box to write to it where that is possible.
+ */
 export function SessionDetail({ session, look, prompt, now, onBack, onOpen, onDismiss }: SessionDetailProps): ReactElement {
   const steps = session.steps.slice(-STEPS_SHOWN);
   const { terminal } = session;
+  const ours = canInstruct(session.host);
+  const hasThread = session.provider === 'claude-code';
 
   return (
     <div className={stateClasses('detail', session)}>
@@ -112,33 +126,107 @@ export function SessionDetail({ session, look, prompt, now, onBack, onOpen, onDi
           </section>
         )}
 
-        {session.status === 'idle' && session.lastMessage && (
-          <section>
-            <h3 className="detail__label">Last reply</h3>
-            <p className="detail__reply">{session.lastMessage}</p>
-          </section>
+        {hasThread ? (
+          <Thread session={session} primary={ours} />
+        ) : (
+          session.status === 'idle' &&
+          session.lastMessage && (
+            <section>
+              <h3 className="detail__label">Last reply</h3>
+              <p className="detail__reply">{session.lastMessage}</p>
+            </section>
+          )
         )}
 
-        {session.tasks.length === 0 && steps.length === 0 && !terminal && !session.lastMessage && (
+        {!hasThread && session.tasks.length === 0 && steps.length === 0 && !terminal && !session.lastMessage && (
           <p className="detail__empty">Nothing recorded yet. Steps appear here as soon as this agent does something.</p>
         )}
       </div>
+
+      <WriteToChat session={session} prompt={prompt} />
 
       <div className="detail__foot">
         {canOpen(session.host) ? (
           <button type="button" className="btn" onClick={onOpen}>
             Open in {hostLabel(session.host)}
           </button>
+        ) : ours ? (
+          <span className="detail__hint">Runs on your computer in {session.project}.</span>
         ) : window.agentWidget ? (
           // Only the desktop widget can open chats at all. In a phone's browser the note would only confuse.
           <span className="detail__hint">Opening a chat from here works for VS Code only, for now.</span>
         ) : (
           <span />
         )}
-        <button type="button" className="btn btn--quiet" onClick={onDismiss}>
-          Remove from the list
+        <button type="button" className="btn btn--quiet" onClick={onDismiss} title={ours ? 'Stops this chat and removes it from the list' : undefined}>
+          {ours ? 'Close chat' : 'Remove from the list'}
         </button>
       </div>
     </div>
   );
+}
+
+/**
+ * Where the user can write to the agent from here:
+ * - a chat Agent Widget runs: a box that sends straight to it, with pictures and a Stop button
+ * - a VS Code chat, on the computer: a box that puts the text into the chat's message box in VS Code
+ * - a VS Code chat on a phone, or a Claude app chat: how to continue it in the Claude app
+ */
+function WriteToChat({ session, prompt }: { session: AgentSession; prompt: PromptActions }): ReactElement | null {
+  if (canInstruct(session.host)) {
+    const blocked = prompt.onPhone && !prompt.enabled ? 'Answering from screens is off. Turn it on in the widget on your computer.' : undefined;
+    const busy = session.status === 'working' || session.status === 'needs_permission' || session.status === 'asking';
+    return (
+      <div className="detail__compose">
+        <Composer
+          key={session.id}
+          draftKey={session.id}
+          placeholder={busy ? 'Add an instruction for when Claude is done' : 'Reply to Claude'}
+          sendLabel="Send"
+          allowImages
+          maxChars={MAX_MESSAGE_CHARS}
+          blockedBecause={blocked}
+          note={busy ? 'Claude reads it after the current step.' : undefined}
+          onSend={async (text, images) => {
+            const result = await sendMessage(session.id, text, images);
+            return result.ok ? null : result.error;
+          }}
+          onStop={busy && !blocked ? () => interruptChat(session.id) : undefined}
+        />
+      </div>
+    );
+  }
+  if (session.provider !== 'claude-code') return null;
+  if (session.host === 'vscode' && canOpen(session.host)) {
+    return (
+      <div className="detail__compose">
+        <Composer
+          key={session.id}
+          draftKey={`vscode:${session.id}`}
+          placeholder="Write to this chat in VS Code"
+          sendLabel="Put in VS Code"
+          allowImages={false}
+          maxChars={MAX_PREFILL_CHARS}
+          note="Opens the chat with this text in its message box. Send it there."
+          onSend={async (text) => {
+            // Letters outside plain English take up to six characters each in a link.
+            if (encodeURIComponent(text).length > MAX_PREFILL_ENCODED) return 'Too long to hand to VS Code in one go. Shorten it, or copy it into the chat yourself.';
+            window.agentWidget?.openSession({ provider: session.provider, host: session.host, id: session.id, cwd: session.cwd, prompt: text });
+            return null;
+          }}
+        />
+      </div>
+    );
+  }
+  if (session.host === 'vscode' && prompt.onPhone) {
+    return (
+      <p className="detail__compose detail__compose--hint">
+        To write to this chat from your phone, type <code>/remote-control</code> in it in VS Code, then continue it in the Claude app.
+      </p>
+    );
+  }
+  if (session.host === 'desktop') {
+    return <p className="detail__compose detail__compose--hint">To write to this chat, continue it in the Claude app.</p>;
+  }
+  return null;
 }

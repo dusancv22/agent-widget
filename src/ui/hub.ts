@@ -165,6 +165,7 @@ export function useHub(onTransition: (transition: Transition) => void): HubView 
       });
       if (response.ok) return 'ok';
       if (response.status === 409) return 'gone';
+      if (response.status === 403) return 'refused';
       return response.status === 400 ? 'invalid' : 'error';
     } catch {
       return 'error';

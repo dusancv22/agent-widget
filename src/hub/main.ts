@@ -15,6 +15,8 @@ import { devicesPath, loadRemoteSettings, remoteLogPath, remoteSettingsPath, tun
 import { TunnelRunner, findCloudflared } from './remote/tunnel';
 import { DeviceRegistry } from './remote/devices';
 import { RemoteDoor } from './remote/door';
+import { AgentRunner } from './agents/runner';
+import { ProjectList } from './agents/projects';
 
 /** The log file is cleared at start-up once it grows past this size. */
 const MAX_LOG_BYTES = 1024 * 1024;
@@ -46,6 +48,8 @@ async function main(): Promise<void> {
   settings.on('change', (next) => log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`));
   const usage = new UsageMonitor({ codexHome: codexHome(), log });
   const devices = new DeviceRegistry(devicesPath());
+  const runner = new AgentRunner({ store, desk: permissions, log });
+  const projects = new ProjectList({ sessions: () => store.all().map((s) => ({ cwd: s.cwd, updatedAt: s.updatedAt })) });
   let door: RemoteDoor | undefined;
   let tunnel: TunnelRunner | undefined;
   /** No saved list yet means this is the first start (or the first after this feature arrived). */
@@ -58,6 +62,7 @@ async function main(): Promise<void> {
     log(`stopping (${reason})`);
     // Let go of held prompts first, so Claude Code is not left waiting on a closed hub.
     permissions.dispose();
+    runner.dispose();
     usage.dispose();
     tunnel?.stop();
     void door?.close();
@@ -81,6 +86,8 @@ async function main(): Promise<void> {
     settings,
     usage,
     devices,
+    runner,
+    projects,
   });
 
   try {

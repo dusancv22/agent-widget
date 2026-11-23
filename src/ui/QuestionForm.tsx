@@ -1,15 +1,11 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { giveKeyboardBack, keyboardBlur, lendKeyboard, useKeyboardRelease } from './keyboard';
 import type { PendingQuestion, QuestionReply } from '../shared/types';
 import type { AnswerResult } from './hub';
 import { type DraftAnswer, emptyDraft, isComplete, sendsOnClick, setTyped, toReplies, toggleChoice } from './questions';
 
 /** Longest typed answer. The hub refuses longer ones. */
 const MAX_TYPED = 2000;
-
-/** Asks the desktop shell for keyboard focus, or gives it back. Does nothing in a browser. */
-function keyboard(on: boolean): void {
-  window.agentWidget?.keyboard(on);
-}
 
 export interface QuestionFormProps {
   /** A question the hub is holding, so it can be answered here. */
@@ -35,20 +31,17 @@ export function QuestionForm({ question, host, onOpen, send }: QuestionFormProps
   const [typing, setTyping] = useState<number[]>([]);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  /** True from asking the shell for the keyboard until giving it back. */
-  const lent = useRef(false);
   const oneClick = sendsOnClick(question);
-
-  const lend = (): void => {
-    lent.current = true;
-    keyboard(true);
-  };
-  /** Gives the keyboard back, if it was asked for. Safe to call any number of times. */
+  const form = useRef<HTMLDivElement>(null);
+  // The page has one keyboard loan, shared by every text box (src/ui/keyboard.ts).
+  const lend = lendKeyboard;
+  /** Gives the keyboard back if one of this form's boxes has it, so another box keeps its loan. */
   const giveBack = (): void => {
-    if (!lent.current) return;
-    lent.current = false;
-    keyboard(false);
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.dataset.keyboard !== undefined && form.current && !form.current.contains(active)) return;
+    giveKeyboardBack();
   };
+  useKeyboardRelease();
 
   // A new question starts with a clean form, and a text box that goes away gives the keyboard back.
   useEffect(() => {
@@ -60,11 +53,6 @@ export function QuestionForm({ question, host, onOpen, send }: QuestionFormProps
     // Only a different held request counts as a new question.
   }, [question.requestId]);
 
-  // If the form goes away while the keyboard is lent (the question was answered in the chat,
-  // for example), the window must not stay focusable. This covers the moment between asking
-  // for the keyboard and the text box getting focus too.
-  useEffect(() => () => giveBack(), []);
-
   const submit = async (replies: QuestionReply[]): Promise<void> => {
     setSending(true);
     setProblem(null);
@@ -72,8 +60,9 @@ export function QuestionForm({ question, host, onOpen, send }: QuestionFormProps
     giveBack();
     if (result === 'ok') return;
     setSending(false);
-    if (result === 'gone') setProblem(`Already answered in ${host}.`);
+    if (result === 'gone') setProblem(onOpen ? `Already answered in ${host}.` : 'Already answered.');
     else if (result === 'invalid') setProblem(`This answer could not be sent. Answer it in ${host}.`);
+    else if (result === 'refused') setProblem('Answering from screens is off. Turn it on in the widget on your computer.');
     else setProblem('Could not reach the hub. Try again.');
   };
 
@@ -100,7 +89,7 @@ export function QuestionForm({ question, host, onOpen, send }: QuestionFormProps
   const showSend = !oneClick || anyTyped;
 
   return (
-    <div className="quiz">
+    <div className="quiz" ref={form}>
       {question.items.map((item, i) => {
         const answer = draft[i] ?? { choices: [], text: '' };
         return (
@@ -135,6 +124,7 @@ export function QuestionForm({ question, host, onOpen, send }: QuestionFormProps
               <input
                 className="typed"
                 type="text"
+                data-keyboard=""
                 // Focus arrives once the shell has made the window focusable.
                 autoFocus
                 value={answer.text}
@@ -143,12 +133,8 @@ export function QuestionForm({ question, host, onOpen, send }: QuestionFormProps
                 aria-label={`Your own answer to: ${item.question}`}
                 disabled={sending}
                 onPointerDown={lend}
-                onBlur={(event) => {
-                  // Moving straight to another answer box keeps the keyboard.
-                  const next = event.relatedTarget;
-                  if (next instanceof HTMLElement && next.classList.contains('typed')) return;
-                  giveBack();
-                }}
+                // Moving straight to another text box keeps the keyboard.
+                onBlur={keyboardBlur}
                 onChange={(event) => setDraft(setTyped(draft, i, event.target.value, item.multiSelect))}
                 onKeyDown={(event) => {
                   // Enter that confirms a candidate while composing Chinese or Japanese is not a send.

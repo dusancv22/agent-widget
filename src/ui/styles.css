@@ -374,7 +374,9 @@ html:not(.in-desktop) .panel {
   color: var(--ink);
   overflow-wrap: anywhere;
   max-height: 5.4em;
-  overflow: hidden;
+  /* Scrolls rather than cuts: what is allowed must be readable to its end. */
+  overflow-y: auto;
+  scrollbar-width: thin;
   user-select: text;
 }
 
@@ -1472,4 +1474,418 @@ html:not(.in-desktop) .panel {
   html:not(.in-desktop) .usage__head {
     font-size: 13px;
   }
+}
+
+/* ---------- Writing to agents: new chats, the chat thread, the message box ---------- */
+
+/* The whole request behind a permission prompt (an edit, a long command), scrollable. */
+.ask__detail {
+  width: 100%;
+  margin: 0;
+  max-height: 12em;
+  overflow: auto;
+  padding: 6px 8px;
+  background: var(--panel-sunk);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 4px 4px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.detail__compose {
+  flex: none;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--line);
+}
+
+.detail__compose--hint {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.detail__compose--hint code {
+  font-family: var(--mono);
+  color: var(--ink-soft);
+}
+
+.compose {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compose__text {
+  width: 100%;
+  min-height: 2.9em;
+  max-height: 9em;
+  field-sizing: content;
+  resize: none;
+  padding: 6px 8px;
+  background: var(--panel-sunk);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  user-select: text;
+  scrollbar-width: thin;
+}
+
+.compose__text::placeholder {
+  color: var(--ink-faint);
+}
+
+.compose__text:focus {
+  outline: none;
+  border-color: var(--ink-soft);
+}
+
+.compose__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.compose__note {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-faint);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.compose__note--problem {
+  color: var(--fail);
+}
+
+.compose__stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+/* Sending is a neutral act: chalk white, never a status colour. */
+.btn--send {
+  flex: none;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+
+.btn--send:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.compose__pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.compose__picture {
+  position: relative;
+  width: 46px;
+  height: 46px;
+}
+
+.compose__picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.compose__unpick {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--panel-raised);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+
+/* The chat's thread: the user's lines are marked by a chalk rule, Claude's are plain. */
+.thread__list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.msg__who {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.msg__text {
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.msg--user {
+  padding-left: 8px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.msg--user .msg__text {
+  color: var(--ink);
+}
+
+.msg__pictures {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.thread__empty,
+.thread__note {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.thread__note {
+  margin-bottom: 6px;
+}
+
+/* New chat */
+.newchat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.newchat__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--line);
+  min-height: 0;
+}
+
+.newchat__body .detail__label {
+  margin: 4px 0 0;
+}
+
+.newchat__hint {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.newchat__projects {
+  max-height: 172px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.newchat__project {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.newchat__projects li:last-child .newchat__project {
+  border-bottom: 0;
+}
+
+.newchat__project:hover {
+  background: var(--panel-raised);
+}
+
+.newchat__name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.newchat__path {
+  font-size: 11px;
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.newchat__chosen {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  background: var(--panel-sunk);
+  border-radius: 5px;
+}
+
+.newchat__chosen .newchat__path {
+  flex: 1;
+}
+
+.newchat__untrusted {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.newchat__project:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.newchat__models {
+  display: flex;
+  gap: 4px;
+}
+
+.newchat__model {
+  padding: 3px 10px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--ink-soft);
+}
+
+.newchat__model:hover {
+  color: var(--ink);
+}
+
+.newchat__model--on,
+.newchat__model--on:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+
+.newchat > .compose {
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.panel--sized .newchat {
+  flex: 1;
+}
+
+.panel--sized .newchat__body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.panel--sized .newchat__projects {
+  max-height: none;
+  flex: 1;
+  min-height: 60px;
+}
+
+@media (max-width: 600px) {
+  html:not(.in-desktop) .newchat {
+    flex: 1;
+  }
+
+  html:not(.in-desktop) .newchat__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 16px 12px;
+  }
+
+  html:not(.in-desktop) .newchat__projects {
+    max-height: 38dvh;
+  }
+
+  html:not(.in-desktop) .newchat__project {
+    padding: 10px 12px;
+  }
+
+  html:not(.in-desktop) .newchat__path {
+    font-size: 12px;
+  }
+
+  html:not(.in-desktop) .newchat__model {
+    padding: 9px 14px 8px;
+  }
+
+  /* 16 px or more, or the phone's browser zooms in when the box is tapped. */
+  html:not(.in-desktop) .compose__text {
+    padding: 10px 12px;
+    font-size: 16px;
+    max-height: 30dvh;
+  }
+
+  html:not(.in-desktop) .compose__note {
+    font-size: 12.5px;
+  }
+
+  html:not(.in-desktop) .compose__picture {
+    width: 60px;
+    height: 60px;
+  }
+
+  html:not(.in-desktop) .compose__unpick {
+    width: 26px;
+    height: 26px;
+  }
+
+  html:not(.in-desktop) .detail__compose {
+    padding: 10px 12px 10px 16px;
+  }
+
+  html:not(.in-desktop) .newchat > .compose {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) 16px;
+  }
+
+  html:not(.in-desktop) .ask__detail {
+    max-height: 40dvh;
+    font-size: 12.5px;
+  }
+
+  /* On a phone the whole summary is always shown: a phone allows only what it could read. */
+  html:not(.in-desktop) .ask__command {
+    max-height: none;
+  }
+
+  html:not(.in-desktop) .msg__who,
+  html:not(.in-desktop) .msg__pictures {
+    font-size: 12.5px;
+  }
+}
+
+.btn--send:disabled,
+.btn--send:disabled:hover {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink-faint);
+  opacity: 1;
 }

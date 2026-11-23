@@ -14,6 +14,7 @@ export type Host =
   | 'desktop' // Claude Code inside the Claude desktop app (Code tab)
   | 'terminal' // Claude Code CLI in a terminal
   | 'sdk' // Claude Code started through the Agent SDK or `claude -p`
+  | 'widget' // a chat Agent Widget started itself, from the widget or a phone
   | 'codex-desktop'
   | 'codex-vscode'
   | 'codex-cli'
@@ -86,6 +87,12 @@ export interface PendingPermission {
   requestId?: string;
   /** What the user answered from a screen. Kept until the agent moves on. */
   answeredWith?: 'allow' | 'deny';
+  /**
+   * The whole request when the one-line summary cannot show it: the old and new text of an
+   * edit, the content of a new file, a long command. Present only when it fits in full, so a
+   * screen that shows it shows everything that would be approved.
+   */
+  detail?: string;
   /**
    * Whether a phone may allow this prompt. False when the phone could not see everything it
    * would approve (a file edit, a command too long to show, an MCP call) or when it touches
@@ -194,7 +201,6 @@ export interface AgentSession {
   effort?: string;
 }
 
-/** Full state sent to a screen when it connects. */
 /** One limit of a subscription plan, such as the current five-hour window or week. */
 export interface UsageLimit {
   /**
@@ -241,6 +247,49 @@ export interface PendingPairing {
   createdAt: number;
 }
 
+/** A folder a new chat can be started in. */
+export interface ProjectInfo {
+  /** Full path, as the hub will pass it to Claude Code. */
+  path: string;
+  /** Folder name, shown in the list. */
+  name: string;
+  /** When Claude Code last worked in it, in milliseconds since 1970. Absent when not known. */
+  lastUsedAt?: number;
+  /**
+   * Claude Code was told to trust this folder (or a folder above it) on this computer. A chat in
+   * an untrusted folder runs without that project's settings and hooks; a phone cannot start one.
+   */
+  trusted?: boolean;
+}
+
+/** A picture attached to an instruction. Screens shrink photos before sending them. */
+export interface ImageAttachment {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+  /** The image file, base64-encoded. */
+  data: string;
+}
+
+/** One message of a chat, as shown in the chat's thread on a screen. */
+export interface ConversationEntry {
+  role: 'user' | 'assistant';
+  text: string;
+  /** When it was written, in milliseconds since 1970, when known. */
+  at?: number;
+  /** Number of pictures the user attached to it. */
+  images?: number;
+}
+
+/** The latest messages of a chat, oldest first. */
+export interface Conversation {
+  entries: ConversationEntry[];
+  /** True when older messages exist that were left out. */
+  truncated: boolean;
+}
+
+/** Models a new chat can use. 'default' is whatever Claude Code is set to use. */
+export type ChatModel = 'default' | 'opus' | 'sonnet' | 'haiku';
+
+/** Full state sent to a screen when it connects. */
 export interface HubState {
   hubVersion: string;
   sessions: AgentSession[];
@@ -272,6 +321,11 @@ export type PromptDecision = 'allow' | 'deny';
  */
 export function canAnswerFromScreen(host: Host): boolean {
   return host === 'vscode' || host === 'desktop';
+}
+
+/** True for chats the hub runs itself, which screens can send instructions to directly. */
+export function canInstruct(host: Host): boolean {
+  return host === 'widget';
 }
 
 /** Counts used by the progress bar. */

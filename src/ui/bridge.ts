@@ -6,6 +6,8 @@ export interface OpenTarget {
   host: Host;
   id: string;
   cwd: string;
+  /** Text to put into the chat's input box, for the user to send there. VS Code only. */
+  prompt?: string;
 }
 
 /**

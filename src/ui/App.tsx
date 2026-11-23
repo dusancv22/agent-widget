@@ -10,6 +10,7 @@ import { Solid } from './Solid';
 import { playAttention, playDone } from './sounds';
 import { UsageStrip } from './UsageStrip';
 import { PairScreen, PairingBanner, usePairState } from './Pairing';
+import { NewChat } from './NewChat';
 
 /** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
 const STAGE_PADDING = 12;
@@ -37,9 +38,13 @@ function Widget(): ReactElement {
   const [soundOn, setSoundOn] = useStoredFlag('aw.sound', true);
   const [usageOn, setUsageOn] = useStoredFlag('aw.usage', true);
   const [storedCollapsed, setCollapsed] = useStoredFlag('aw.collapsed', false);
-  const [viewOverride, setViewOverride] = useState(query.get('view') ?? (query.has('open') ? 'list' : undefined));
+  const [viewOverride, setViewOverride] = useState(query.get('view') === 'strip' ? 'strip' : query.has('open') || query.get('view') === 'new' ? 'list' : (query.get('view') ?? undefined));
   const collapsed = viewOverride ? viewOverride === 'strip' : storedCollapsed;
   const [selectedId, setSelectedId] = useState<string | undefined>(query.get('open') ?? undefined);
+  /** The "New chat" view is open (`?view=new` starts on it). */
+  const [creating, setCreating] = useState(query.get('view') === 'new');
+  /** A chat just started from here, to be opened as soon as the hub reports it. */
+  const [awaitingId, setAwaitingId] = useState<string | undefined>(undefined);
   /** Height the user gave the panel by dragging its bottom edge. Null means "fit the content". */
   const [panelHeight, setPanelHeight] = useStoredNumber('aw.height');
   const soundRef = useRef(soundOn);
@@ -81,6 +86,18 @@ function Widget(): ReactElement {
   useEffect(() => {
     if (selectedId && !selected && hub.connected) setSelectedId(undefined);
   }, [selectedId, selected, hub.connected]);
+  // A chat started here opens as soon as it is on the list. The hub reports it a moment after
+  // answering the start request.
+  useEffect(() => {
+    if (!awaitingId) return;
+    if (hub.sessions.some((s) => s.id === awaitingId)) {
+      setSelectedId(awaitingId);
+      setAwaitingId(undefined);
+      return;
+    }
+    const timer = setTimeout(() => setAwaitingId(undefined), 15_000);
+    return () => clearTimeout(timer);
+  }, [awaitingId, hub.sessions]);
 
   const waiting = hub.sessions.filter(needsAttention).length;
   const finished = hub.sessions.filter(isYourTurn).length;
@@ -91,7 +108,12 @@ function Widget(): ReactElement {
   const select = (session: AgentSession): void => {
     // Looking at an agent's details counts as having seen its result.
     hub.markSeen(session.id);
+    setCreating(false);
     setSelectedId(session.id);
+  };
+  const newChat = (): void => {
+    setSelectedId(undefined);
+    setCreating(true);
   };
   const open = (session: AgentSession): void => {
     hub.markSeen(session.id);
@@ -154,6 +176,9 @@ function Widget(): ReactElement {
           {waiting > 0 && <span className="bar__chip bar__chip--waiting">{waiting === 1 ? '1 needs you' : `${waiting} need you`}</span>}
           {finished > 0 && <span className="bar__chip bar__chip--finished">{finished} finished</span>}
           <span className="bar__tools">
+            <button type="button" className="tool" onClick={newChat} title="New chat in one of your projects" aria-label="New chat" aria-pressed={creating}>
+              <Icon name="plus" />
+            </button>
             <button
               type="button"
               className="tool"
@@ -179,7 +204,17 @@ function Widget(): ReactElement {
           {!hub.connected && <p className="notice">Lost contact with the hub. Reconnecting.</p>}
           <PairingBanner pairing={hub.pairing} refuse={hub.refusePairing} />
 
-          {selected ? (
+          {creating ? (
+            <NewChat
+              onPhone={hub.screen === 'phone'}
+              onCancel={() => setCreating(false)}
+              onStarted={(id) => {
+                setCreating(false);
+                setAwaitingId(id);
+              }}
+              blockedBecause={hub.screen === 'phone' && !hub.settings.answerPrompts ? 'Answering from screens is off. Turn it on in the widget on your computer.' : undefined}
+            />
+          ) : selected ? (
             <SessionDetail
               session={selected}
               look={lookOf(selected)}
@@ -191,7 +226,13 @@ function Widget(): ReactElement {
             />
           ) : hub.sessions.length === 0 ? (
             hub.connected && (
-              <p className="empty">Nothing running. Start a chat in VS Code, the Claude app or Codex and it appears here.</p>
+              <p className="empty">
+                Nothing running. Start a chat in VS Code, the Claude app or Codex and it appears here, or{' '}
+                <button type="button" className="linkbtn" onClick={newChat}>
+                  start one from here
+                </button>
+                .
+              </p>
             )
           ) : (
             <ul className="rows">

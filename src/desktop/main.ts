@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron';
 import { TOKEN_COOKIE, TOKEN_HEADER, hubHome, hubUrl, isOurHub, loadConfig } from '../hub/config';
-import { isSessionId, openClaudeSessionInVsCode } from './vscode';
+import { cleanPrefill, isSessionId, openClaudeSessionInVsCode } from './vscode';
 
 /**
  * The desktop shell: a small frameless window that always stays on top and shows the hub's
@@ -432,9 +432,10 @@ function registerIpc(): void {
   ipcMain.on('aw:open-session', (event, target: unknown) => {
     if (!fromOurPage(event)) return;
     // Everything arriving from the page is checked before it is used.
-    const t = (target ?? {}) as { provider?: unknown; host?: unknown; id?: unknown; cwd?: unknown };
+    const t = (target ?? {}) as { provider?: unknown; host?: unknown; id?: unknown; cwd?: unknown; prompt?: unknown };
     if (t.provider === 'claude-code' && t.host === 'vscode' && isSessionId(t.id)) {
-      openClaudeSessionInVsCode(t.id, typeof t.cwd === 'string' ? t.cwd : '', (url) => void shell.openExternal(url));
+      // Text for the chat's input box is optional; text that does not pass the check is dropped.
+      openClaudeSessionInVsCode(t.id, typeof t.cwd === 'string' ? t.cwd : '', (url) => void shell.openExternal(url), cleanPrefill(t.prompt));
     }
   });
 }

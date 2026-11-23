@@ -74,7 +74,7 @@ The widget has the same limit for VS Code chats. Agents the hub runs itself are 
 | 1 | Desktop widget, monitoring: hub, Claude Code and Codex adapters, list, details, jump to chat, sounds, tray | Done in 0.1.0 |
 | 2 | Desktop widget, interactive: Allow and Deny, answering questions | Built and proven end to end; the owner's hand check of answering a question is open |
 | – | Usage limits: bars for the Claude and Codex plan limits | Built; the owner's comparison with `/usage` is open |
-| 3 | Hub-run agents: start a new agent, continue a chat from a copy | Planned |
+| 3 | Hub-run agents: start a new chat in an existing project from the widget or the phone, its thread and message box | Built 2026-11-22 (live test passed); continuing a chat from a copy is open |
 | 4 | Phone web app: tunnel, login, mobile layout, push notifications | Live at `agents.howtorhino.com` since 2026-11-22 (owner's phone paired); push notifications and the home-screen app are open |
 | 5 | Hub starts at boot, before sign-in | Planned, needs a feasibility test |
 

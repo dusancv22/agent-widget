@@ -102,3 +102,48 @@ export function describePermission(toolName: string, input: unknown): string {
   const name = mcp ? 'MCP' : toolName;
   return clip(`${name}: ${detail && detail.length > 0 ? detail : label}`, 240);
 }
+
+/** Longest detail kept for a permission prompt. A longer request has no detail, so a phone cannot allow it. */
+export const MAX_DETAIL_CHARS = 6000;
+/** A command up to this long, on one line with single spaces, is shown whole by its summary. */
+const SHORT_COMMAND_CHARS = 100;
+
+/**
+ * The whole of a request whose one-line summary cannot show it: the old and new text of an
+ * edit, the content of a file to be written, a command longer than the summary. Shown in full
+ * on screens, so a phone can approve an edit it has seen completely.
+ *
+ * @returns the text, or undefined when the summary already shows everything or the request is
+ *   longer than MAX_DETAIL_CHARS (then it is decided where the full request can be read)
+ */
+export function describeDetail(toolName: string, input: unknown): string | undefined {
+  let text: string | undefined;
+  if (SHELL_TOOLS.has(toolName)) {
+    const command = str(input, 'command') ?? '';
+    // Only a short command whose spacing the one-line summary shows as it is needs no detail.
+    // The summary collapses whitespace (a lone carriage return separates statements in
+    // PowerShell), and a narrow screen may not show 240 characters on its lines.
+    if (command.length <= SHORT_COMMAND_CHARS && command === command.replace(/\s+/g, ' ').trim()) return undefined;
+    text = command;
+  } else if (toolName === 'Edit') {
+    const file = str(input, 'file_path') ?? '';
+    const all = (input as { replace_all?: unknown } | null)?.replace_all === true;
+    text = `File: ${file}\n\nReplace${all ? ' (every occurrence)' : ''}:\n${str(input, 'old_string') ?? ''}\n\nWith:\n${str(input, 'new_string') ?? ''}`;
+  } else if (toolName === 'MultiEdit') {
+    const file = str(input, 'file_path') ?? '';
+    const edits = (input as { edits?: unknown } | null)?.edits;
+    if (!Array.isArray(edits)) return undefined;
+    const parts = edits.map((edit, i) => {
+      const all = (edit as { replace_all?: unknown } | null)?.replace_all === true;
+      return `Change ${i + 1}${all ? ' (every occurrence)' : ''}. Replace:\n${str(edit, 'old_string') ?? ''}\n\nWith:\n${str(edit, 'new_string') ?? ''}`;
+    });
+    text = `File: ${file}\n\n${parts.join('\n\n')}`;
+  } else if (toolName === 'Write') {
+    text = `File: ${str(input, 'file_path') ?? ''}\n\n${str(input, 'content') ?? ''}`;
+  } else if (toolName === 'NotebookEdit') {
+    const mode = str(input, 'edit_mode') ?? 'replace';
+    text = `Notebook: ${str(input, 'notebook_path') ?? ''}\nCell: ${str(input, 'cell_id') ?? 'new'} (${mode})\n\n${str(input, 'new_source') ?? ''}`;
+  }
+  if (text === undefined || text.length > MAX_DETAIL_CHARS) return undefined;
+  return text;
+}

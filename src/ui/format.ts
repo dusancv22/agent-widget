@@ -11,6 +11,8 @@ export function hostLabel(host: Host): string {
       return 'terminal';
     case 'sdk':
       return 'script';
+    case 'widget':
+      return 'Agent Widget';
     case 'codex-desktop':
       return 'Codex app';
     case 'codex-vscode':

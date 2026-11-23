@@ -2,7 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import type { AgentSession, HubEvent, HubSettings, HubState } from '../shared/types';
+import { type AgentSession, type HubEvent, type HubSettings, type HubState, canInstruct } from '../shared/types';
+import type { AgentRunner } from './agents/runner';
+import type { ProjectList } from './agents/projects';
+import { MAX_INSTRUCTION_BODY, parseInstruction, parseModel } from './agents/input';
 import type { PermissionDesk } from './claude/permissions';
 import type { ClaudeSource } from './claude/source';
 import { CLAUDE_HOOK_PATH, HOOK_EVENTS } from './claude/hooks-installer';
@@ -98,6 +101,10 @@ export interface HubServerOptions {
   usage?: UsageMonitor;
   /** Paired phones and phones asking to pair. Without it, there is nothing to approve. */
   devices?: DeviceRegistry;
+  /** Runs the chats Agent Widget starts itself. Without it, new chats cannot be started. */
+  runner?: AgentRunner;
+  /** Folders a new chat can be started in. */
+  projects?: ProjectList;
 }
 
 /** Counters that show whether events are arriving. Read by `hub:status` and the proof test. */
@@ -304,6 +311,31 @@ export class HubServer {
       const handled = await this.handleLocalOnly(method, pathname, res);
       if (handled) return;
     }
+    if (method === 'GET' && pathname === '/api/projects') {
+      return send(res, 200, { projects: (await this.options.projects?.list()) ?? [] });
+    }
+    if (method === 'POST' && pathname === '/api/agents') {
+      return this.startChat(req, res, scope, context);
+    }
+    const chatAction = /^\/api\/sessions\/([^/]+)\/(message|interrupt|conversation)$/.exec(pathname);
+    if (chatAction && (chatAction[2] === 'conversation' ? method === 'GET' : method === 'POST')) {
+      let id: string;
+      try {
+        id = decodeURIComponent(chatAction[1] ?? '');
+      } catch {
+        return send(res, 400, { error: 'bad session id' });
+      }
+      if (chatAction[2] === 'conversation') {
+        const conversation = await this.options.claude.conversation(id);
+        return conversation ? send(res, 200, conversation) : send(res, 404, { error: 'This chat has no thread to show.' });
+      }
+      if (chatAction[2] === 'interrupt') {
+        const ok = (await this.options.runner?.interrupt(id)) ?? false;
+        context.note?.(ok ? 'stop' : 'stop (not running)');
+        return send(res, ok ? 200 : 409, { ok });
+      }
+      return this.sendMessage(id, req, res, scope, context);
+    }
     const action = /^\/api\/sessions\/([^/]+)\/(dismiss|seen)$/.exec(pathname);
     if (method === 'POST' && action) {
       let id: string;
@@ -359,13 +391,54 @@ export class HubServer {
       if (typeof body?.requestId !== 'string' || !Array.isArray(body.answers)) {
         return send(res, 400, { error: 'expected { requestId, answers: [{ choices: number[], text?: string }] }' });
       }
-      const result = this.options.permissions?.answerQuestion(id, body.requestId, body.answers) ?? 'gone';
+      const result = this.options.permissions?.answerQuestion(id, body.requestId, body.answers, scope) ?? 'gone';
       context.note?.(`answered${result === 'ok' ? '' : ` (${result})`}`);
-      // 400 when the answers do not fit the question (it stays open); 409 when it was already
-      // answered in the chat, replaced, or closed.
+      // 400 when the answers do not fit the question (it stays open); 403 when a phone may not
+      // answer now; 409 when it was already answered in the chat, replaced, or closed.
+      if (result === 'refused') return send(res, 403, { ok: false, error: 'Answering from screens is off. Turn it on at the computer.' });
       return send(res, result === 'ok' ? 200 : result === 'invalid' ? 400 : 409, { ok: result === 'ok' });
     }
     send(res, 404, { error: 'not found' });
+  }
+
+  /**
+   * Starts a new chat in a listed project: `{ project, text, images, model }`. A phone may only
+   * do this while answering from screens is on, which is switched on at the computer.
+   */
+  private async startChat(req: http.IncomingMessage, res: http.ServerResponse, scope: Scope, context: ScreenContext): Promise<void> {
+    const runner = this.options.runner;
+    const projects = this.options.projects;
+    if (!runner || !projects) return send(res, 409, { error: 'New chats cannot be started from this hub.' });
+    if (scope === 'remote' && !this.settings().answerPrompts) return send(res, 403, { error: 'Answering from screens is off. Turn it on at the computer.' });
+    const body = await readJson(req, MAX_INSTRUCTION_BODY);
+    const instruction = parseInstruction(body);
+    if ('error' in instruction) return send(res, 400, { error: instruction.error });
+    const project = await projects.find(body?.project);
+    if (!project) return send(res, 400, { error: 'That folder is not on the project list.' });
+    // A folder Claude Code was never told to trust is started at the computer only: its CLAUDE.md
+    // could steer the agent, and the person approving would be looking at a phone.
+    if (scope === 'remote' && !project.trusted) return send(res, 403, { error: 'Open this folder with Claude Code on the computer once first.' });
+    const model = parseModel(body?.model);
+    const result = await runner.start(project, instruction.text, instruction.images, model);
+    context.note?.(`new chat in ${project.name}${instruction.images.length > 0 ? `, ${instruction.images.length} picture(s)` : ''}${result === 'busy' ? ' (busy)' : ''}`);
+    if (result === 'busy') return send(res, 429, { error: 'Too many chats are busy. Wait for one to finish, or close one.' });
+    send(res, 200, { ok: true, id: result });
+  }
+
+  /** Sends a follow-up instruction to one of the hub's own chats: `{ text, images }`. */
+  private async sendMessage(id: string, req: http.IncomingMessage, res: http.ServerResponse, scope: Scope, context: ScreenContext): Promise<void> {
+    const runner = this.options.runner;
+    const session = this.options.store.get(id);
+    if (!runner || !session) return send(res, 404, { error: 'not found' });
+    if (!canInstruct(session.host)) return send(res, 409, { error: 'This chat runs in another program. Write to it there.' });
+    if (scope === 'remote' && !this.settings().answerPrompts) return send(res, 403, { error: 'Answering from screens is off. Turn it on at the computer.' });
+    const instruction = parseInstruction(await readJson(req, MAX_INSTRUCTION_BODY));
+    if ('error' in instruction) return send(res, 400, { error: instruction.error });
+    const result = await runner.send(id, instruction.text, instruction.images);
+    context.note?.(`message${instruction.images.length > 0 ? `, ${instruction.images.length} picture(s)` : ''}${result === 'ok' ? '' : ` (${result})`}`);
+    if (result === 'busy') return send(res, 429, { error: 'Too many chats are busy. Wait for one to finish, or close one.' });
+    if (result === 'failed') return send(res, 502, { error: 'The chat could not take the message. Its last reply says why.' });
+    send(res, result === 'ok' ? 200 : 409, { ok: result === 'ok' });
   }
 
   /**

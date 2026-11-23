@@ -199,8 +199,19 @@ describe('holding permission prompts', () => {
     expect(hub.desk.answer('s1', hub.store.get('s1')!.permission!.requestId!, 'allow', 'remote')).toBe('ok');
     expect(JSON.parse((await pending).text).hookSpecificOutput.decision.behavior).toBe('allow');
 
+    // A small edit carries its whole text as the prompt's detail, so a phone may allow it.
+    const small = hub.transcript('s3', 'claude-vscode');
+    const smallEdit = { tool_name: 'Edit', tool_input: { file_path: 'C:\\work\\a.ts', old_string: 'a', new_string: 'b' } };
+    const smallHeld = hook(hub, { session_id: 's3', transcript_path: small, hook_event_name: 'PermissionRequest', ...smallEdit });
+    await waitFor(() => Boolean(hub.store.get('s3')?.permission?.requestId));
+    expect(hub.store.get('s3')?.permission?.detail).toContain('Replace:\na\n\nWith:\nb');
+    expect(hub.store.get('s3')?.permission?.phoneMayAllow).toBe(true);
+    expect(hub.desk.answer('s3', hub.store.get('s3')!.permission!.requestId!, 'allow', 'remote')).toBe('ok');
+    expect(JSON.parse((await smallHeld).text).hookSpecificOutput.decision.behavior).toBe('allow');
+
+    // An edit too long to show in full is decided at the computer.
     const transcript_path = hub.transcript('s2', 'claude-vscode');
-    const edit = { tool_name: 'Edit', tool_input: { file_path: 'C:\work\a.ts', old_string: 'a', new_string: 'b' } };
+    const edit = { tool_name: 'Edit', tool_input: { file_path: 'C:\\work\\a.ts', old_string: 'a', new_string: 'b'.repeat(7000) } };
     await hook(hub, { session_id: 's2', transcript_path, hook_event_name: 'PreToolUse', tool_use_id: 'e1', ...edit });
     const held = hook(hub, { session_id: 's2', transcript_path, hook_event_name: 'PermissionRequest', ...edit });
     await waitFor(() => Boolean(hub.store.get('s2')?.permission?.requestId));
@@ -210,6 +221,18 @@ describe('holding permission prompts', () => {
     expect(await settlesWithin(held, 150)).toBe(false);
     expect(hub.desk.answer('s2', requestId, 'deny', 'remote')).toBe('ok');
     expect(JSON.parse((await held).text).hookSpecificOutput.decision.behavior).toBe('deny');
+  });
+
+  it('lets go of held prompts when answering is switched off, and a phone answers nothing then', async () => {
+    hub.settings.update({ answerPrompts: true });
+    const { pending } = await prompt('s1', 'npm test');
+    await waitFor(() => Boolean(hub.store.get('s1')?.permission?.requestId));
+    const requestId = hub.store.get('s1')!.permission!.requestId!;
+    hub.settings.update({ answerPrompts: false });
+    // Released with "no opinion": the chat's own prompt decides from now on.
+    expect((await pending).text).toBe('');
+    expect(hub.desk.size()).toBe(0);
+    expect(hub.desk.answer('s1', requestId, 'allow', 'remote')).toBe('gone');
   });
 
   it('lets go of everything when the hub stops', async () => {

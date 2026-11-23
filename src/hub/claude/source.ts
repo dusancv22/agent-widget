@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentSession, Host } from '../../shared/types';
+import type { AgentSession, Conversation, Host } from '../../shared/types';
+import { readConversation } from './conversation';
 import type { SessionStore } from '../store';
 import { finishRunningSteps, newSession, setStatus } from '../session';
 import { reduceClaudeHook, sanitizeClaudePayload } from './reducer';
@@ -139,6 +140,16 @@ export class ClaudeSource {
     return host;
   }
 
+  /**
+   * The latest messages of a Claude Code chat, read from its transcript. Undefined for chats
+   * of other providers, or without a transcript inside Claude Code's transcript folder.
+   */
+  async conversation(sessionId: string): Promise<Conversation | undefined> {
+    const session = this.store.get(sessionId);
+    if (!session || session.provider !== 'claude-code' || !session.transcriptPath || !this.isTrustedTranscript(session.transcriptPath)) return undefined;
+    return readConversation(session.transcriptPath);
+  }
+
   /** Forgets bookkeeping for sessions the store no longer holds. Called on the hub's sweep timer. */
   prune(): void {
     for (const id of this.lastMetaRead.keys()) {
@@ -218,6 +229,20 @@ export function reconcileRestored(saved: AgentSession, lastTurn: TranscriptMeta[
   const session = structuredClone(saved);
   const wasBusy = saved.status === 'working' || saved.status === 'needs_permission' || saved.status === 'asking';
   if (!wasBusy) return session;
+
+  // A chat the hub ran itself stopped with the hub: its Claude Code process was the hub's child.
+  // The next message resumes it.
+  if (saved.host === 'widget') {
+    finishRunningSteps(session, now);
+    if (session.terminal) session.terminal.running = false;
+    session.permission = undefined;
+    session.question = undefined;
+    session.unread = true;
+    session.lastMessage = 'Stopped when the hub restarted. Send a message to carry on.';
+    setStatus(session, 'idle', now);
+    session.activity = 'Finished, waiting for you';
+    return session;
+  }
 
   const recentlyActive = quietForMs !== undefined && quietForMs < DISCOVERY_WORKING_MS;
   if (lastTurn === 'working' && (saved.status !== 'working' || recentlyActive)) return session;

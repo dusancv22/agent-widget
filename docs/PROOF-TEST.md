@@ -243,7 +243,7 @@ The widget was captured on screen during both holds. The waiting chat moved to t
 - changes without the page's origin are refused, and the 61st change in a minute gets 429;
 - pairing requests appear only in the computer's state, without secrets.
 
-**Rehearsal in a browser (2026-11-22).** A self-contained hub with two made-up agents and a phone door (login stubbed), driven in two hidden browser windows: a phone (390x844, Android browser identity, no hub token) and a computer screen. The phone showed "Pair this phone", then after "Ask the computer" the code 917 471. The computer screen showed the marigold banner "A phone wants to connect: Android phone, Chrome, signed in as you@example.com, code 917 471" with Approve and Refuse. After Approve, the phone reloaded by itself into the list of the two agents, and the registry held one paired phone.
+**Rehearsal in a browser (2026-11-22), first version of pairing, since replaced.** This describes the first design, where the code was compared by eye and approved with a button. The security review below replaced it with typing the code. A self-contained hub with two made-up agents and a phone door (login stubbed), driven in two hidden browser windows: a phone (390x844, Android browser identity, no hub token) and a computer screen. The phone showed "Pair this phone", then after "Ask the computer" the code 917 471. The computer screen showed the marigold banner "A phone wants to connect: Android phone, Chrome, signed in as you@example.com, code 917 471" with Approve and Refuse. After Approve, the phone reloaded by itself into the list of the two agents, and the registry held one paired phone.
 
 **Security review (2026-11-22).** A separate review agent attacked the door, with its own probe against the built code. It found no way in without a valid login and nothing that lets a phone switch an agent into a mode that skips permissions. It found these weaknesses, all fixed, each with a test:
 
@@ -273,6 +273,28 @@ Not covered yet: the real Cloudflare Tunnel and Access login (step 3), and a rea
 
 **A mistake on the way, and its fix.** `cloudflared tunnel route dns` without `--config` read the default `~/.cloudflared/config.yml`, which belongs to the website's `wspaytest` payment-test tunnel, and pointed `agents.howtorhino.com` at that tunnel. Nothing was exposed (the Access login stood in front, and `wspaytest` was not running and serves only its own address). The record's target was changed in the dashboard to the `agent-widget` tunnel, with the owner's approval; no other record was touched. The hub always passes `--config`.
 
+## 17. A chat started by the hub
+
+**Set-up (2026-11-22).** The hub on the new build, the widget's hooks installed, answering on. A script on the computer called the hub's API with the hub's token, as the widget does.
+
+**First run: a read-only command.** `POST /api/agents` with the Agent-widget project, model `haiku`, and "Run the shell command `echo widget-test`, then reply with only its output". The chat ran and finished with "widget-test", but no permission prompt appeared. The transcript showed `entrypoint: sdk-ts` and `permissionMode: default`, and the project allows nothing extra: Claude Code itself treats `echo` as a read-only command and runs it without asking. So the prompt path needed a request that always asks.
+
+**Second run: a file write outside the project.** The instruction asked Claude to create a file in this session's scratch folder with the Write tool, then reply "written". Timings from the start request:
+
+| Time | What happened |
+|---|---|
+| 0.1 s | The hub answered with the new chat's id. The session was on the list with host `widget`. |
+| 3.1 s | The session showed "needs permission": `Write: C:\Users\…\scratchpad\widget-live.txt`, with a request id, `phoneMayAllow: true` (the prompt carried the whole new file as its detail), model `claude-haiku-5-5`, and its transcript path. |
+| 3.1 s | Allow was sent through `POST /api/sessions/:id/permission`. |
+| 5.7 s | The session was idle and unread ("finished, your turn") with the last reply "written" and one step, "Write widget-live.txt (done)". The file existed with the line "hello from the widget". |
+| 5.7 s | `GET /api/sessions/:id/conversation` returned the instruction and "written". |
+| 5.7 s | A follow-up through `POST /api/sessions/:id/message`: "Reply with exactly: second turn ok". |
+| 7.7 s | Idle again with "second turn ok". The thread had four messages. |
+
+**Screens.** The New chat view and the chat's details (thread, message box, Close chat) were captured on a phone-sized page (`scripts/phone-preview.mjs`, `view=new` and `open=<id>`) and in the desktop widget (`scripts/screenshot.mjs`). The project list started with the most recently used projects.
+
+**Not covered by this run:** a question from such a chat (covered by the automated tests against a stand-in for the SDK), Stop during a turn, resuming after the process closed (tests only), and a chat started from the real phone.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
@@ -282,6 +304,8 @@ Not covered yet: the real Cloudflare Tunnel and Access login (step 3), and a rea
 | A held prompt in a terminal session | Not tested, so the hub does not hold prompts from terminal sessions. | A manual test in an interactive terminal. |
 | Plan usage over time | The numbers were checked once against the endpoint's own answer. Whether they keep matching `/usage` in Claude Code and the Codex app over days, and how often the endpoint may be asked, was not observed. | Compare the strip with `/usage` now and then. The hub logs when it switches between the endpoint and the Claude app's record. |
 | A prompt answered from the phone over mobile data | Section 16 covers the login, the tunnel and pairing on the owner's phone. Answering a held prompt or question from the phone, live updates over a long session, and Cloudflare rotating its keys were not observed yet. | Answer a real prompt from the phone, away from home Wi-Fi. |
+| A chat started and steered from the phone | Section 17 used the hub's API on the computer. Starting a chat, allowing an edit and attaching a photo from the phone over the tunnel were not observed. | Start a chat from the phone, away from home Wi-Fi, with a photo, and allow an edit. |
+| Text put into a VS Code chat's message box | The extension's link accepts `prompt` (read from its code), and the shell builds the link (tested). Whether the text lands in the right chat, also when that chat is not open, was not observed. | Use **Put in VS Code** on a VS Code chat's details. |
 | Codex seen live | The Codex adapter was written from session files recorded by the Codex desktop app (0.169) and is tested against synthetic files. No Codex session ran during the build. | Start a Codex task and check that a row appears and follows it. |
 | The Claude desktop app seen live | Its Code tab writes the same transcripts (22 were found, marked `claude-desktop`) and reads the same settings, so the hooks should fire. Not observed. | Start a Code session in the Claude app and check that a row appears. With answering on, check that its own prompt and question card still appear while the widget can answer them: the hub holds prompts from the Claude app on the same assumption as VS Code, which the proofs did not cover. |
 | Jump with several VS Code windows where another window was used last | The link is handled by the window used last. The widget brings the right window forward first, which worked in the one case tested. | Use a chat in window A, then click the arrow of a chat that belongs to window B. |
@@ -323,3 +347,25 @@ A separate review agent read the change that answers questions from the widget. 
 | Enter used to confirm a candidate while composing Chinese or Japanese sent the answer | Fixed. |
 | Found in the owner's hand check, not by the review: Claude Code sends a generic "needs your permission to use AskUserQuestion" notice when a question stays unanswered for about six seconds. The hub took it for a new permission prompt, which replaced the question form with "Answer in VS Code". The proofs answered within a few seconds, so the notice never came. | Fixed. While a question is open, that notice belongs to the question. |
 | After sending a typed answer, Windows may give focus to the next window in the stacking order, which for an always-on-top window can be the taskbar rather than VS Code | Open. Part of the owner's hand check below. |
+
+### Review of chats started by the hub (2026-11-22)
+
+A separate review agent read the Phase 3 change: the project list, the runner, prompts held through the SDK, the new routes and their phone rules, and the screens. It confirmed that a chat only starts in a listed folder, always asks before acting, never gets an "always allow" rule, that every held prompt is answered exactly once (a deny on every path but an answer from a screen), and that a hub chat's hook call is never held a second time. It found two serious problems and several smaller ones:
+
+| Finding | Outcome |
+|---|---|
+| A phone could allow a command whose end it never saw. The row's command box cut long text off at about four lines without an ellipsis, while the hub only checked that the summary itself was not shortened. This was older than Phase 3, but Phase 3 relies on it more. | Fixed. The box scrolls on the computer and is shown whole on a phone. A command over 100 characters, or with spacing the one-line summary would hide (a lone carriage return separates PowerShell statements), carries its full text as the prompt's detail. Requests with invisible characters (bidirectional controls, zero-width characters) are never allowed from a phone. |
+| A second "turn ended" (a background task finishing) left an old idle timer behind, which could close a chat 30 minutes later in the middle of a turn | Fixed. One timer per chat, and it closes the chat only if nothing runs and nothing waits for an answer. |
+| Switching answering off did not cover prompts already held from VS Code chats | Fixed. Switching off lets go of them at once, and while it is off a phone answers nothing. |
+| A hub chat could stay marigold or blue after its prompt was denied without an answer, or after a hub restart | Fixed. Such a prompt is taken off the session; a busy hub chat is shown as stopped after a restart ("Send a message to carry on"); Stop on a chat without a process shows it as stopped. |
+| The question form kept its own keyboard loan, so moving between it and the message box could give the keyboard away | Fixed. The page has one loan, shared by every text box (`src/ui/keyboard.ts`). |
+| Building the project list used synchronous file checks on the hub's thread | Fixed. All checks are asynchronous, in parallel, and give up after 2 seconds. |
+| Six finished chats blocked a seventh for 30 minutes | Fixed. At the limit the chat that has been quiet longest is closed; its next message resumes it. |
+| The list offered folders Claude Code was never told to trust | Each folder is now marked trusted or not, from `hasTrustDialogAccepted` in `~/.claude.json` (a trusted folder above counts). A phone cannot start a chat in an untrusted folder; the computer can, and the chat then runs without that folder's own settings and hooks. On this computer every project used recently is trusted. |
+| "Put in VS Code" could exceed Windows' 2081-character link limit with longer or accented text, and lost the draft | Fixed. The text must fit in 1900 characters once written into the link, checked on the page (which keeps the draft) and in the shell. |
+| A held question could be hidden behind a subagent's prompt without buttons | Fixed. Showing a held prompt takes such leftovers off, and a hidden question is shown again. |
+| Smaller: a chat closed while starting kept running; a failed resume reported success; the environment filter also removed settings such as `CLAUDE_CODE_GIT_BASH_PATH`; `.credentials.json`, `.git\config`, `dangerouslyDisableSandbox` and `a\.\b` paths slipped past the phone's never-list; the thread stopped following a chat after 60 messages, and a slow connection could keep it from updating; the door's comment was out of date | All fixed. |
+| A phone can read the thread of any Claude Code chat, not only hub chats | Kept on purpose: reading what a VS Code agent answered is one of the reasons for the phone page. Documented in the phone door section. |
+| Stop works from a phone while answering is off | Kept on purpose: stopping is the safe direction. Documented. |
+
+The tests for these are in `tests/agents.test.ts` ("fixes from the code review") and `tests/permissions.test.ts`. After the fixes the live test of section 17 was run again on the new build, and a chat whose process ended with the previous hub was resumed from its transcript: asked what it had written, it answered "hello from the widget".
