@@ -124,7 +124,9 @@ Agreed split (2026-11-22): existing VS Code chats are continued from the phone w
 - [x] VS Code chats on the phone: a pointer to Remote Control in the Claude app
 - [x] Live test with Haiku: a held Write prompt allowed, the file written, a second turn (docs/PROOF-TEST.md, section 17)
 - [x] Independent code review, every finding fixed or kept on purpose (docs/PROOF-TEST.md, "Review of chats started by the hub"); resume after a hub restart checked live
-- [ ] Owner: start a chat from the phone over mobile data and allow an edit from it
+- [x] Owner: start a chat from the phone, send a follow-up, and allow a command from it (2026-11-23, recorded in the phone door's log)
+- [x] Owner: attach a photo from the phone and use it over mobile data (2026-11-23)
+- [ ] Owner: allow a file edit from the phone
 - [ ] Owner: check that "Put in VS Code" lands the text in the right chat's message box
 - [ ] Later: "Continue from a copy" of an existing chat (fork), and opening a hub chat as a VS Code tab
 
