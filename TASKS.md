@@ -118,7 +118,8 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 - [x] Owner's first try (2026-12-01): the width works, but the panel flashed when resized. Fixed with a window that is always wide and shaped to the panel
 - [x] Found by the review, older than this change: after a click on the header, the widget was not brought back to the top every 15 seconds until it was moved
 - [x] Owner: the flash is gone (2026-12-01)
-- [ ] Owner: read a few real chats at the new width, and drag the handle on the second monitor
+- [x] Owner: the handle works on the second monitor too (2026-12-01)
+- [ ] Owner: read a few real chats at the new width
 
 ## Phase 3: hub-run agents
 

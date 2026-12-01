@@ -16,7 +16,7 @@ Date: 2026-11-20. Machine: Windows 10. Claude Code in the VS Code extension: 2.1
 | Does a click on the widget work without taking keyboard focus? | Yes |
 | Can the widget be moved by dragging its header? | Not with a CSS drag region. Yes with the hand-made drag that replaced it. |
 | Can its height be set by dragging the bottom edge? | Yes |
-| Can its width be set by dragging the left edge, without the panel shaking? | Yes, with a window that is always wide and shaped to the panel (section 19, recorded at 60 frames per second, with a simulated pointer) |
+| Can its width be set by dragging the left edge, without the panel shaking? | Yes, with a window that is always wide and shaped to the panel (section 19: recorded at 60 frames per second with a simulated pointer, then by hand by the owner on both monitors) |
 | Does the widget restart a stopped hub? | Yes |
 | Can a held permission prompt be answered from the widget, with VS Code's prompt still working? | Yes (sections 10 and 11, and the owner in real chats) |
 | Can a held question be answered from the widget, including several questions, several choices and typed text? | Yes (sections 12 and 13) |
@@ -350,7 +350,7 @@ With the last two, Windows reported that a click beside the panel goes to the wi
 | The second monitor (same scaling), also up to the line between the two and after a reload | Right edge unchanged, and the panel stops at the screen's left edge |
 | Drag the header | Moves exactly as asked |
 
-The owner's widget was then restarted on the final build. Windows reported its window as 984 px wide, with only the part around the strip counting. At two points beside the strip a click would go to another window, and on the strip to the widget. The owner then dragged the handle by hand and confirmed that the flash is gone (2026-12-01).
+The owner's widget was then restarted on the final build. Windows reported its window as 984 px wide, with only the part around the strip counting. At two points beside the strip a click would go to another window, and on the strip to the widget. The owner then dragged the handle by hand and confirmed that the flash is gone (2026-12-01). It works on the second monitor too (the owner, 2026-12-01).
 
 **Messages.** A message like the one in the owner's screenshot (headings, addresses, a Windows path, a table) and one with nested lists, code, a quote and tasks were photographed in the widget at 344 and 640 px and on a phone-sized page, and the list with a waiting prompt and a question at 800 px. Nothing was wider than its panel. A click on a link asked the shell to open exactly that address, with a stand-in for the browser. Of eight unsafe or malformed values sent straight to the shell, none was opened. The cases from the code review were photographed too, after the fixes. `tests/markdown.test.ts` (32 tests) covers the reader and what it draws. A larger search outside the repository, with four random seeds, found no lost word in 1.2 million random messages (apart from a code block's language name, which is hidden on purpose; a link's address counted as kept, since it is shown beside the link or in its tooltip). The slowest of 100,000 strange messages of 8000 characters took 43 ms to read. Every word and path in the project's own documents was shown as written. This was run on the final code.
 
@@ -358,7 +358,6 @@ The owner's widget was then restarted on the final build. Windows reported its w
 
 | Item | Why it matters | How to check |
 |---|---|---|
-| The width handle by hand on the second monitor | The owner dragged it by hand and confirmed that the flash is gone (section 19), but did not say on which monitor. Section 19 simulated the pointer on both. | Drag the handle with the mouse on the second monitor. |
 | Monitors with different scaling | Windows takes a window's scaling from the screen most of it is on. The window is wider than the panel, so near the line between two screens with different scaling, that could be the wrong one. Both of the owner's screens are at 100%. | Try it when a screen with another scaling is connected. |
 | Where keyboard focus goes after a typed answer is sent | Clicking and typing were confirmed by the owner. On release, Windows may give focus to the next window in the stacking order, which for an always-on-top window can be the taskbar instead of VS Code. | Send a typed answer from the widget and see whether the cursor is back in VS Code. If not, the shell must remember and restore the window that had focus. |
 | Whether the widget always repaints at once, and never vanishes while VS Code windows are switched | Two of four captures showed an older picture (section 11), and the owner saw the widget vanish while switching VS Code windows (2026-11-22). Background throttling and Chromium's occlusion guess are now off, the shell claims the top again every 15 seconds (tested: back on top 8 s after being pushed out of the layer), and a tray click always brings it back. The vanishing was not reproduced on demand, so the cause is likely but not proven. | Keep using it. If it vanishes again, note the time and look at `~/.agent-widget/widget.log`. |
