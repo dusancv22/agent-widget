@@ -1,7 +1,7 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { type AgentSession, isYourTurn, needsAttention } from '../shared/types';
 import { useAppearance } from './appearance';
-import { usePanelResize, useWindowDrag } from './drag';
+import { STAGE_PADDING, clampPanelWidth, usePanelResize, usePanelWidth, useWindowDrag } from './drag';
 import { useHub, useStoredFlag, useStoredNumber, useTick } from './hub';
 import { Icon } from './icons';
 import { SessionDetail } from './SessionDetail';
@@ -16,9 +16,6 @@ import { checkPush, closeSettledNotifications, pushSupport, registerWorker, useP
 
 /** The phone page checks its notifications again when it comes back to the front, at most this often. */
 const PUSH_CHECK_MS = 60_000;
-
-/** Room around the panel for its shadow, in pixels. Must match `.stage` padding in the CSS. */
-const STAGE_PADDING = 12;
 
 function summary(sessions: AgentSession[]): string {
   if (sessions.length === 0) return 'No agents';
@@ -54,6 +51,8 @@ function Widget(): ReactElement {
   const [awaitingId, setAwaitingId] = useState<string | undefined>(undefined);
   /** Height the user gave the panel by dragging its bottom edge. Null means "fit the content". */
   const [panelHeight, setPanelHeight] = useStoredNumber('aw.height');
+  /** Width the user gave the panel by dragging its left edge. Null means the normal width. */
+  const [panelWidth, setPanelWidth] = useStoredNumber('aw.width');
   const soundRef = useRef(soundOn);
   soundRef.current = soundOn;
 
@@ -68,8 +67,11 @@ function Widget(): ReactElement {
   const panel = useRef<HTMLElement>(null);
   const drag = useWindowDrag();
   const resize = usePanelResize(panel, setPanelHeight);
+  const widen = usePanelWidth(panel, setPanelWidth);
   const inDesktop = Boolean(window.agentWidget);
   const sized = inDesktop && !collapsed && panelHeight !== null;
+  // A width set on a large screen may not fit on a smaller one, so it is limited when shown.
+  const width = inDesktop && panelWidth !== null ? clampPanelWidth(panelWidth, window.screen.availWidth - STAGE_PADDING * 2) : undefined;
 
   // Keep the desktop window exactly as large as the panel.
   useEffect(() => {
@@ -229,10 +231,20 @@ function Widget(): ReactElement {
 
   return (
     <div className="stage">
+      {inDesktop && (
+        <div
+          className="sidegrip"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Change the widget's width"
+          title="Drag to change the width. Double-click for the normal width."
+          {...widen}
+        />
+      )}
       <section
         ref={panel}
         className={`panel${sized ? ' panel--sized' : ''}`}
-        style={sized ? { height: panelHeight } : undefined}
+        style={{ height: sized ? panelHeight : undefined, width }}
         aria-label="Agent Widget"
       >
         <header className="bar" {...drag} title={inDesktop ? 'Drag to move' : undefined}>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newSession, setStatus } from '../src/hub/session';
 import type { AgentSession, SessionStatus } from '../src/shared/types';
+import { clampPanelHeight, clampPanelWidth } from '../src/ui/drag';
 import { attentionLabel, effortName, hash, hostLabel, modelLabel, modelName, modelTooltip, since, whereLabel } from '../src/ui/format';
 import { orderSessions } from '../src/ui/hub';
 
@@ -85,5 +86,22 @@ describe('format helpers', () => {
     expect(hash('3ea709dc')).toBe(hash('3ea709dc'));
     expect(hash('3ea709dc')).not.toBe(hash('3ea709dd'));
     expect(Number.isInteger(hash(''))).toBe(true);
+  });
+});
+
+describe('panel size set by hand', () => {
+  it('keeps the width between the normal width, the widest allowed and the screen', () => {
+    expect(clampPanelWidth(600)).toBe(600);
+    expect(clampPanelWidth(600.4)).toBe(600);
+    expect(clampPanelWidth(100)).toBe(344);
+    expect(clampPanelWidth(5000)).toBe(960);
+    expect(clampPanelWidth(900, 700)).toBe(700);
+    // A screen narrower than the panel does not make it narrower than it can be drawn.
+    expect(clampPanelWidth(900, 200)).toBe(344);
+  });
+
+  it('keeps the height usable and on the screen', () => {
+    expect(clampPanelHeight(20, 1000)).toBe(150);
+    expect(clampPanelHeight(5000, 1000)).toBe(960);
   });
 });

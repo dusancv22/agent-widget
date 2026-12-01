@@ -16,6 +16,7 @@ Date: 2026-11-20. Machine: Windows 10. Claude Code in the VS Code extension: 2.1
 | Does a click on the widget work without taking keyboard focus? | Yes |
 | Can the widget be moved by dragging its header? | Not with a CSS drag region. Yes with the hand-made drag that replaced it. |
 | Can its height be set by dragging the bottom edge? | Yes |
+| Can its width be set by dragging the left edge, without the panel shaking? | Yes, with a window that is always wide and shaped to the panel (section 19, recorded at 60 frames per second, with a simulated pointer) |
 | Does the widget restart a stopped hub? | Yes |
 | Can a held permission prompt be answered from the widget, with VS Code's prompt still working? | Yes (sections 10 and 11, and the owner in real chats) |
 | Can a held question be answered from the widget, including several questions, several choices and typed text? | Yes (sections 12 and 13) |
@@ -314,10 +315,51 @@ Notifications that stop (2026-11-23, after the 410 below): 5 more tests. An ende
 
 Live so far: the hub was restarted on the new build and opened the door with "1 paired phone(s), 0 with notifications". The Notifications view was photographed at phone size from the running hub's own page, with the browser's push parts stubbed, in both states. The existing icons rendered byte for byte the same, and the new phone icons were checked by eye. On the phone (owner, 2026-11-23): notifications were turned on at 12:04:34 (`remote.log`) and the test notification arrived through Google's push service. With the computer locked while a chat waited for permission, the phone buzzed, and tapping the notification opened that chat. The page was added to the home screen and opened from its icon. At 12:05:54 Google's push service answered 410 for that subscription and the hub removed it, as designed, so from then on the phone had no notifications, and the page did not show it (see "Not yet proven").
 
+## 19. Setting the width, and formatted messages (2026-12-01)
+
+**First two ways.** A small see-through test window, like the widget's, grew from 344 to 900 px and back with its right edge fixed, while a strip of the real screen around that edge was captured about 30 times a second.
+
+| Way | Captures | Edge out of place |
+|---|---|---|
+| Resize the window at every step | 212 | 79, in 24 separate jumps of up to 12 px |
+| Make the window wide for the drag, then shrink it | 210 | 1 |
+
+The second way was built, and looked perfect in the real widget (0 of 151 captures, twice). **The owner then saw it flash when resizing.** 30 captures a second were too few, and the single bad one above had been the flash.
+
+**Recorded at 60 frames per second** (ffmpeg's `ddagrab`, four changes of width, 420 frames each):
+
+| Way | Wrong frames |
+|---|---|
+| Make the window wide for the drag, then shrink it | 3: the whole panel drawn far to the left of its place |
+| Window always wide, shape changed at every step | 0 |
+| Window always wide, shape changed at the start and end | 0 |
+
+With the last two, Windows reported that a click beside the panel goes to the window behind it, and one on the panel to the widget. The middle way was built.
+
+**The real widget.** The new build ran next to the owner's widget, with its own hub, port, home folder and browser profile, so nothing of the owner's was read or changed. The pointer and the cursor position were simulated. Tries in which the owner's real mouse crossed the test window were repeated in the screen-edge tests, because a real move without a button ends a drag.
+
+| Action | Result |
+|---|---|
+| Five drags (250 px wider, 90 px narrower, 330 px wider, far past 960, far past 344), recorded | Exact each time, stopping at 960 and 344 px. Right edge and top unchanged, no window resize. 0 of 540 frames wrong, with the panel seen at more than 90 widths (repeated on the final build) |
+| Drag 180 px in three steps | Exactly 180 px wider |
+| Click on the handle; double-click; double-click with a 5 px shake | Nothing changes; normal width; normal width |
+| Shrink to the strip, or reload the page, in the middle of a drag | A click beside the strip or panel still goes to the window behind |
+| Strip at the far left, opened, handle and header clicked, strip again | Not moved. With no room to the left, the handle does not widen the panel |
+| A 600 px panel opened from a strip at the far left, narrowed by 200 px | Right edge unchanged |
+| Short list near the bottom, a tall chat opened, handle and header clicked, back to the list | Not moved |
+| The second monitor (same scaling), also up to the line between the two and after a reload | Right edge unchanged, and the panel stops at the screen's left edge |
+| Drag the header | Moves exactly as asked |
+
+The owner's widget was then restarted on the final build. Windows reported its window as 984 px wide, with only the part around the strip counting. At two points beside the strip a click would go to another window, and on the strip to the widget. The owner then dragged the handle by hand and confirmed that the flash is gone (2026-12-01).
+
+**Messages.** A message like the one in the owner's screenshot (headings, addresses, a Windows path, a table) and one with nested lists, code, a quote and tasks were photographed in the widget at 344 and 640 px and on a phone-sized page, and the list with a waiting prompt and a question at 800 px. Nothing was wider than its panel. A click on a link asked the shell to open exactly that address, with a stand-in for the browser. Of eight unsafe or malformed values sent straight to the shell, none was opened. The cases from the code review were photographed too, after the fixes. `tests/markdown.test.ts` (32 tests) covers the reader and what it draws. A larger search outside the repository, with four random seeds, found no lost word in 1.2 million random messages (apart from a code block's language name, which is hidden on purpose; a link's address counted as kept, since it is shown beside the link or in its tooltip). The slowest of 100,000 strange messages of 8000 characters took 43 ms to read. Every word and path in the project's own documents was shown as written. This was run on the final code.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |
 |---|---|---|
+| The width handle by hand on the second monitor | The owner dragged it by hand and confirmed that the flash is gone (section 19), but did not say on which monitor. Section 19 simulated the pointer on both. | Drag the handle with the mouse on the second monitor. |
+| Monitors with different scaling | Windows takes a window's scaling from the screen most of it is on. The window is wider than the panel, so near the line between two screens with different scaling, that could be the wrong one. Both of the owner's screens are at 100%. | Try it when a screen with another scaling is connected. |
 | Where keyboard focus goes after a typed answer is sent | Clicking and typing were confirmed by the owner. On release, Windows may give focus to the next window in the stacking order, which for an always-on-top window can be the taskbar instead of VS Code. | Send a typed answer from the widget and see whether the cursor is back in VS Code. If not, the shell must remember and restore the window that had focus. |
 | Whether the widget always repaints at once, and never vanishes while VS Code windows are switched | Two of four captures showed an older picture (section 11), and the owner saw the widget vanish while switching VS Code windows (2026-11-22). Background throttling and Chromium's occlusion guess are now off, the shell claims the top again every 15 seconds (tested: back on top 8 s after being pushed out of the layer), and a tray click always brings it back. The vanishing was not reproduced on demand, so the cause is likely but not proven. | Keep using it. If it vanishes again, note the time and look at `~/.agent-widget/widget.log`. |
 | A held prompt in a terminal session | Not tested, so the hub does not hold prompts from terminal sessions. | A manual test in an interactive terminal. |
@@ -407,3 +449,22 @@ A separate review agent read the change: the push encryption and signing, the no
 | `?open=` marked a chat as seen on the computer too, so a screenshot changed the state | Fixed. Only the phone page does that. |
 | The test route reported its own rate limit as a push service failure | Fixed: 429. |
 | A chat's title can be the start of the first instruction, and shows on the lock screen | Kept: the title is what tells chats of one project apart. Android can hide notification content on the lock screen. |
+
+### Review of the width and formatted messages (2026-12-01)
+
+An independent reviewer read the first build and tried it in its own test setup. It found no way for a message to run code, load anything or leave the page. The first column is what it found.
+
+| Finding | Result |
+|---|---|
+| A crafted message of 8000 characters froze the page for 1.2 s, and twelve of them for 15 s. The stress test did not have such a message. | Fixed. Backticks and brackets are paired once for the whole text. Reading that message takes about 1 ms, and it is now in the tests. The larger search then found a similar case with brackets (207 ms), also fixed. |
+| Table cells disappeared when a row had too many, for example because of a "|" inside code | Fixed. A "|" inside code does not split a row that has too many cells, and any left over stay in the last cell. |
+| Windows paths outside code lost backslashes (`Dusan\.claude`). The hub's own error notes were formatted too. | Fixed. Backslashes in paths are kept, and that note is shown exactly as it is. |
+| If the handle disappeared in the middle of a drag, the window stayed wide and took clicks | Gone. The window is never held wide; only its shape changes, and it always catches up. |
+| A click on the handle could change where the widget sits | Fixed. Only moving it, or really dragging the handle, does. The same was true of a click on the header. |
+| Third-level bullets in numbered steps moved up a level; numbers inside lists became letters, and numbered tasks lost theirs | Fixed. Our own check of the pictures also found that two numbered lists with a blank line between them were numbered as one. The written numbers are now kept. |
+| Code such as `handlers[i](event)` became a link; a link's real target could be hidden, above all on a phone | Fixed. Only addresses and files become links, and the target is shown when the label hides it. |
+| Text on a code block's first line was hidden; `*` and `_` disappeared from names and patterns; `<br>` in a sentence disappeared | Fixed. |
+| Curly quotes and cut-off ends became part of web addresses | Fixed. |
+| A shaky double-click on the handle did not reset the width | Fixed. |
+| A message made only of signs could create thousands of elements | Fixed. Above 6000 parts it is shown as plain text. |
+| Older than this change: after any click on the header or the strip, the shell believed a drag was going on, and did not bring the widget back to the top every 15 seconds until it was next moved | Fixed. The page now reports the end of every press. This may be one reason the widget seemed to vanish; not proven. |

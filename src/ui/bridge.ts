@@ -16,7 +16,10 @@ export interface OpenTarget {
  * `window.agentWidget` is undefined and the UI hides the matching controls.
  */
 export interface DesktopBridge {
-  /** Resizes the widget window to fit the panel. The window stays anchored to its top-right corner. */
+  /**
+   * The panel's size, with the room around it. The shell shows that part of the window, which
+   * stays anchored to its top-right corner.
+   */
   resize(width: number, height: number): void;
   /** Brings the session's chat to the front (for example its VS Code tab). */
   openSession(target: OpenTarget): void;
@@ -26,8 +29,16 @@ export interface DesktopBridge {
   dragStart(): void;
   /** The pointer moved during a drag. The shell reads the real cursor position itself. */
   dragMove(): void;
-  /** The drag ended. The new position is remembered. */
+  /** The pointer was let go. The new position is remembered if the widget moved. */
   dragEnd(): void;
+  /**
+   * The user starts to drag the panel's left edge. The shell keeps the right edge where it is
+   * and answers how wide the panel and the room around it can get before they reach the
+   * screen's left edge.
+   */
+  widthStart(): Promise<number | undefined>;
+  /** Opens a web address in the browser. The shell only accepts http and https. */
+  openLink(address: string): void;
   /**
    * Lets the window take keyboard focus (true) while the user types an answer, or makes it
    * unfocusable again (false) and hands focus back to the window below. The widget never

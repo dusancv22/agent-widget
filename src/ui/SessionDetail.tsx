@@ -3,6 +3,7 @@ import { type AgentSession, type TaskItem, canInstruct, isYourTurn } from '../sh
 import { canOpen } from './bridge';
 import { interruptChat, sendMessage } from './chat';
 import { Composer } from './Composer';
+import { MarkdownLine } from './Markdown';
 import { Thread } from './Thread';
 import { effortName, hostLabel, modelName, modelTooltip, whereLabel } from './format';
 import { Icon, StepIcon, StepState } from './icons';
@@ -133,7 +134,9 @@ export function SessionDetail({ session, look, prompt, now, onBack, onOpen, onDi
           session.lastMessage && (
             <section>
               <h3 className="detail__label">Last reply</h3>
-              <p className="detail__reply">{session.lastMessage}</p>
+              <p className="detail__reply">
+                <MarkdownLine text={session.lastMessage} />
+              </p>
             </section>
           )
         )}

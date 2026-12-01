@@ -75,9 +75,11 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 | `src/ui/NewChat.tsx` | The New chat view: project, model, first instruction. |
 | `src/ui/Composer.tsx` | The box for writing to an agent, with pictures, Send and Stop. |
 | `src/ui/Thread.tsx` | A chat's latest messages in the detail view. |
+| `src/ui/parse-markdown.ts` | Reads the Markdown in an agent's message into a small tree. Pure, and without a library. |
+| `src/ui/Markdown.tsx` | Draws that tree as React elements, and opens web links. |
 | `src/ui/chat.ts` | The calls for new chats, messages and threads, and shrinking photos before they are sent. |
 | `src/ui/keyboard.ts` | Borrowing keyboard focus for a text box in the unfocusable desktop window. |
-| `src/ui/drag.ts` | Moving the widget and setting its height by dragging. |
+| `src/ui/drag.ts` | Moving the widget and setting its width and height by dragging. |
 | `src/ui/push.ts`, `src/ui/Notifications.tsx` | The phone's notification settings: subscribing the browser, options, a test, and adding the page to the home screen. |
 | `src/ui/public/sw.js` | The phone page's service worker. It only shows notifications and opens the right chat when one is tapped; it caches nothing and handles no requests. |
 | `src/ui/public/manifest.webmanifest` | Makes the phone page installable as an app (name, icons, full screen). |
@@ -85,9 +87,9 @@ The rule that follows: **a screen never reads agent data from anywhere but the h
 
 Project colours are assigned in the screen, not in the hub, and remembered in that screen's local storage. With one screen that is enough. Before the phone web app exists, the assignment should move into the hub so the phone and the desktop show the same colours. The assignment functions in `appearance.ts` are pure, so they can move as they are.
 
-### Shared (`src/shared/types.ts`)
+### Shared (`src/shared/`)
 
-The `AgentSession` type and the event-stream messages. Both the hub and the UI import it, so it must not depend on Node or on the browser.
+`types.ts` has the `AgentSession` type and the event-stream messages. Both the hub and the UI import it, so it must not depend on Node or on the browser. The same goes for `links.ts`, which decides which addresses may be opened: the page uses it to decide what is a link, and the shell checks again before opening one.
 
 ## Providers and hosts
 
@@ -233,6 +235,14 @@ screen ──POST /api/agents──▶ hub: ProjectList.find ─▶ AgentRunner.
 
 **The thread.** `GET /api/sessions/:id/conversation` reads the last 2 MB of a Claude Code chat's transcript and returns up to 60 messages: what the user wrote (with the number of pictures) and what Claude answered in words. Tool calls and their results, subagents, meta lines and Claude Code's tagged lines are left out; one reply written as several lines is joined. Screens fetch it when the detail view opens and again when the session changes, at most every 1.5 seconds. It works for every Claude Code chat, so a phone can read what a VS Code chat answered.
 
+**Formatting.** Claude's messages are Markdown, and the thread draws them with headings, lists, tables, code and links. What the user wrote is shown exactly as typed. The reader (`src/ui/parse-markdown.ts`) is written here instead of using a library, because the same page can approve commands on this computer, also from a phone, and the usual libraries bring dozens of packages. It follows CommonMark and GitHub's additions, except where they would hide or change what the agent wrote. For example, backslashes in Windows paths, names such as `__init__`, patterns such as `src/**/*.ts`, every table cell and the numbers of a list stay as written. The comment at the top of the file lists all the differences. The text is untrusted:
+
+- It becomes React elements, never HTML. HTML in a message is shown as text.
+- Only `http` and `https` addresses without a user name become links (`webAddress` in `src/shared/links.ts`). Pictures become links too, so nothing is loaded from elsewhere.
+- A link whose label names another site shows where it really leads, and a file link whose label does not have the file's name shows its path. A phone has no tooltips.
+- Backticks and brackets are paired once for the whole text, so a strange message cannot keep the page busy. Nesting is limited to eight levels of lists and quotes and eight of emphasis. A message with more than 6000 parts is shown as plain text.
+- Permission prompts are not formatted. They show their exact text.
+
 **Writing to other chats.** Only the hub's own chats take messages from screens. For a VS Code chat, the desktop widget offers a box that opens the chat with the text already in its message box, through the extension's link `vscode://anthropic.claude-code/open?session=<id>&prompt=<text>` (at most 1500 characters, checked by the shell); the user sends it there. On a phone, the detail view of a VS Code chat explains how to continue it in the Claude app with Claude Code's Remote Control (`/remote-control`).
 
 ### Plan usage
@@ -312,7 +322,7 @@ The hub handles sensitive data (shell commands and their output) and, in a later
 - **Answering is opt-in and narrow.** The hook endpoint returns an empty `200` ("no opinion") for every call, except a permission prompt or a question from a chat in VS Code or the Claude app's Code tab while the user has turned on answering from the widget. Such a call is kept open until the user answers in the widget, or the chat moves on. The answer is only sent for the exact prompt it was for (the request id), so a late or repeated click changes nothing. Answers to questions are checked against the original question and are not logged. Plan approvals and terminal sessions are never answered from the hub.
 - **Static files.** Paths are resolved inside `dist/ui` and anything outside is refused. The page is sent with a content security policy that only allows its own files and connections to the hub, and forbids framing.
 - **No caching.** API responses are marked `no-store`.
-- **Electron.** The page runs sandboxed with context isolation and no Node access. It can call a fixed handful of functions (resize, open a session, hide, and the three drag calls). The shell accepts them only from the hub's page in the widget's main frame and checks every argument. Navigation and redirects away from the hub, new windows and all permission requests are refused. A folder path from the page is only used if it is on a local drive.
+- **Electron.** The page runs sandboxed with context isolation and no Node access. It can call a fixed handful of functions (resize, open a session, open a web link, hide, lend the keyboard, how far the left edge can be dragged, and the three drag calls). A link is opened in the browser only if it is an `http` or `https` address without a user name, which the shell checks itself. The shell accepts them only from the hub's page in the widget's main frame and checks every argument. Navigation and redirects away from the hub, new windows and all permission requests are refused. A folder path from the page is only used if it is on a local drive.
 - **A fault does not stop the hub.** Unexpected errors are written to the log and the hub keeps running.
 - **Few outgoing requests.** The hub connects to the internet for the plan usage request to `api.anthropic.com` every 3 minutes, carrying the Claude login token (see "Plan usage"), and, only for phones that turned notifications on, one request per notification to that phone's push service (see "Notifications on the phone"). The login token is read from Claude Code's credentials file each time, and never refreshed, logged, stored or passed to a screen. The tunnel, run by the hub while the phone door is open, is described below.
 
@@ -363,9 +373,10 @@ A phone's live stream lasts at most 15 minutes, or until its login token expires
 - **Tray icon.** A click always shows the widget, puts it on top and redraws it. It used to toggle, and when the widget had vanished from view while Windows still counted it as shown, the first click hid it and seemed to do nothing.
 - **Event log.** `~/.agent-widget/widget.log` records the widget starting, the window being shown or hidden, page or GPU process crashes, an unresponsive page, display changes and tray clicks. It is cut back to its last half above 256 KB.
 - **Tray menu.** Show or hide, move back to the corner, **Answer prompts and questions from the widget** (the hub setting, re-read every 15 seconds), start with Windows, and the two quit options.
-- **Sizing.** The page measures its panel and asks the shell to resize the window to fit. The window is anchored by its top-right corner, so it grows downwards and to the left.
+- **Sizing.** The page measures its panel and tells the shell, which sets the window's height and shape to fit. The visible part is anchored by its top-right corner, so it grows downwards and to the left. Near a screen edge it is shown away from its anchor to stay on screen. A click never makes that its new place; only moving it, or dragging its left edge, does.
 - **Moving.** A window that never takes focus cannot be moved through a CSS drag region: this was tested and the window did not move. So the page reports a press and pointer movement on the header, and the shell moves the window by following the real cursor position from the operating system. Coordinates from the page are not used, because they lag while the page's own window is moving. A press that travels less than four pixels stays a normal click.
 - **Height.** Dragging the grip at the bottom gives the panel a fixed height, which the window then follows. The page keeps receiving pointer events while the cursor is outside the window because it captures the pointer. The chosen height is remembered in the page's local storage.
+- **Width.** The window is always 984 px wide: the widest panel (960 px) and the room for its shadow. The panel sits at its right, and `setShape` tells Windows which part counts. The rest is neither drawn nor clickable, so clicks there reach the programs behind it. The shape grows at once and shrinks 150 ms after the last change, so it never cuts off a picture still on screen. It has no "drag in progress" state that could get stuck. Dragging the handle on the left edge therefore only changes the panel in the page, from 344 to 960 px. The window stays still sideways, so the page's own coordinates can be used. The shell only says how far the panel can go before it reaches the screen's left edge (`aw:width-start`), and keeps the right edge where the user sees it. The width is remembered in the page's local storage. Two earlier ways moved the window's left edge, and Windows then shows the old picture at the new place until the page has redrawn: resizing at every step made the panel shake, and holding the window wide only during a drag made it flash at the start and the end ([PROOF-TEST.md](PROOF-TEST.md), section 19).
 - **Position.** Saved to `~/.agent-widget/window.json` when the widget is moved. A saved position that is no longer on any screen is ignored.
 - **Hub lifecycle.** The shell starts the hub as a separate detached process if it is not running, and checks every 15 seconds that it still is.
 - **Presence.** Every 15 seconds, and when Windows is locked, unlocked, put to sleep or woken, the shell tells the hub how many seconds the computer has had no keyboard or mouse input and whether it is locked (Electron's `powerMonitor`). Nothing else is sent. The hub keeps phone notifications back while the user is at the computer.
@@ -382,6 +393,6 @@ The Node side is CommonJS because that is the simplest fit for Electron's main a
 
 ## Testing
 
-`npm test` runs the Vitest suite in `tests/`. It covers the reducers and their status rules, the tool describer, the hook installer (including on-disk behaviour), the transcript reader, start-up discovery, the Codex watcher (against temporary files), the session store, the HTTP server (authentication, origin and host checks, identity proof, the event stream, static files), the UI's pure logic (ordering, labels, size limits), and the hub's own chats (`tests/agents.test.ts`: the project list, instruction and picture checks, prompt details, the thread reader, the runner against a stand-in for the SDK, the API with its phone rules, and the VS Code pre-fill).
+`npm test` runs the Vitest suite in `tests/`. It covers the reducers and their status rules, the tool describer, the hook installer (including on-disk behaviour), the transcript reader, start-up discovery, the Codex watcher (against temporary files), the session store, the HTTP server (authentication, origin and host checks, identity proof, the event stream, static files), the UI's pure logic (ordering, labels, size limits), formatted messages (`tests/markdown.test.ts`: the reader, what reaches the page, including HTML and unsafe addresses, the time and depth that strange messages take, that no word of 4000 random messages is lost, and which addresses may be opened), and the hub's own chats (`tests/agents.test.ts`: the project list, instruction and picture checks, prompt details, the thread reader, the runner against a stand-in for the SDK, the API with its phone rules, and the VS Code pre-fill).
 
-Not covered by automated tests: the React components and the Electron shell. They were checked with screenshots (`scripts/screenshot.mjs`) and with real mouse input sent to the running widget. See [PROOF-TEST.md](PROOF-TEST.md).
+Not covered by automated tests: the other React components and the Electron shell. They were checked with screenshots (`scripts/screenshot.mjs`) and with real mouse input sent to the running widget. See [PROOF-TEST.md](PROOF-TEST.md).

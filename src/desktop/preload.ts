@@ -12,5 +12,7 @@ contextBridge.exposeInMainWorld('agentWidget', {
   dragStart: (): void => ipcRenderer.send('aw:drag-start'),
   dragMove: (): void => ipcRenderer.send('aw:drag-move'),
   dragEnd: (): void => ipcRenderer.send('aw:drag-end'),
+  widthStart: (): Promise<number | undefined> => ipcRenderer.invoke('aw:width-start') as Promise<number | undefined>,
+  openLink: (address: string): void => ipcRenderer.send('aw:open-link', address),
   keyboard: (on: boolean): void => ipcRenderer.send('aw:keyboard', on === true),
 });

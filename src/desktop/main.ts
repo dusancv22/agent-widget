@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, Tray } from 'electron';
 import { TOKEN_COOKIE, TOKEN_HEADER, hubHome, hubUrl, isOurHub, loadConfig } from '../hub/config';
+import { webAddress } from '../shared/links';
 import { cleanPrefill, isSessionId, openClaudeSessionInVsCode } from './vscode';
 
 /**
@@ -27,10 +28,21 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 /** Gap between the widget and the screen edge on first run. */
 const EDGE_GAP = 4;
-const MAX_WIDTH = 480;
+/**
+ * The window is always this wide: the widest panel (MAX_PANEL_WIDTH in src/ui/drag.ts) and the
+ * room for its shadow on both sides. The panel sits at the right, and only the part of the
+ * window around it counts (see shapeWindow). Changing the window's width instead moves its left
+ * edge, and Windows then shows the old picture at the new place until the page has redrawn: the
+ * panel shook while it was dragged wider, or flashed at the start and the end of the drag.
+ */
+const WINDOW_WIDTH = 984;
+/** Taller than any screen: the shape only limits the window's width. */
+const SHAPE_HEIGHT = 20_000;
+/** How long after the panel last got narrower the shape follows, so it never cuts off a picture still on screen. */
+const NARROW_MS = 150;
 const HUB_CHECK_MS = 15_000;
 
-/** The window is placed by its top-right corner, so it grows downwards and to the left. */
+/** The widget is placed by its top-right corner, so it grows downwards and to the left. */
 interface Anchor {
   right: number;
   top: number;
@@ -39,8 +51,13 @@ interface Anchor {
 let win: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let anchor: Anchor | undefined;
-/** Where the window's corner and the cursor were when the user started dragging the widget. */
-let dragBase: { anchor: Anchor; cursor: Electron.Point } | undefined;
+/** Where the window's corner and the cursor were when the user pressed on a drag handle, and whether it moved since. */
+let dragBase: { anchor: Anchor; cursor: Electron.Point; moved: boolean } | undefined;
+/** Size of the part that shows (the panel and its shadow): what the page last asked for. */
+let visible = { width: 368, height: 96 };
+/** Width of the part of the window that counts, and the display scale it was set for. */
+let shaped: { width: number; scale: number } | undefined;
+let narrowTimer: NodeJS.Timeout | undefined;
 let placing = false;
 let quitting = false;
 let saveTimer: NodeJS.Timeout | undefined;
@@ -90,12 +107,17 @@ async function ensureHub(): Promise<boolean> {
   return false;
 }
 
+/** The display a corner is on. A corner on the line between two displays belongs to the left one, like the widget. */
+function displayAt(corner: Anchor): Electron.Display {
+  return screen.getDisplayNearestPoint({ x: corner.right - 1, y: corner.top });
+}
+
 function loadAnchor(): Anchor {
   try {
     const saved = JSON.parse(fs.readFileSync(windowStateFile, 'utf8')) as Partial<Anchor>;
     if (typeof saved.right === 'number' && typeof saved.top === 'number') {
       // Ignore a saved position that is no longer on any screen.
-      const area = screen.getDisplayNearestPoint({ x: saved.right, y: saved.top }).workArea;
+      const area = displayAt({ right: saved.right, top: saved.top }).workArea;
       const onScreen = saved.right > area.x + 40 && saved.right <= area.x + area.width + 20 && saved.top >= area.y - 20 && saved.top < area.y + area.height - 40;
       if (onScreen) return { right: saved.right, top: saved.top };
     }
@@ -122,19 +144,58 @@ function saveAnchorSoon(): void {
   }, 400);
 }
 
-/** Sizes the window to the panel, keeping its top-right corner where the user put it. */
-function place(width: number, height: number): void {
+/**
+ * Puts the visible part where it belongs, keeping its top-right corner where the user put it.
+ * Only the window's height and place change, never its width.
+ */
+function place(): void {
   if (!win || !anchor) return;
-  const area = screen.getDisplayNearestPoint({ x: anchor.right, y: anchor.top }).workArea;
-  const w = Math.round(Math.min(Math.max(width, 48), MAX_WIDTH));
-  const h = Math.round(Math.min(Math.max(height, 32), area.height));
+  const { workArea: area, scaleFactor } = displayAt(anchor);
+  const w = Math.round(Math.min(Math.max(visible.width, 48), WINDOW_WIDTH, area.width));
+  const h = Math.round(Math.min(Math.max(visible.height, 32), area.height));
   const x = Math.round(Math.min(Math.max(anchor.right - w, area.x), area.x + area.width - w));
   const y = Math.round(Math.min(Math.max(anchor.top, area.y), area.y + area.height - h));
   placing = true;
-  win.setBounds({ x, y, width: w, height: h });
+  win.setBounds({ x: x + w - WINDOW_WIDTH, y, width: WINDOW_WIDTH, height: h });
+  shapeWindow(w, scaleFactor);
   setTimeout(() => {
     placing = false;
   }, 150);
+}
+
+/**
+ * Tells Windows which part of the window counts: the rightmost `width` pixels. The rest is
+ * neither drawn nor clickable, so clicks there reach the programs behind it. It grows at once
+ * and shrinks a moment after the last change, and needs no "end": it always catches up.
+ */
+function shapeWindow(width: number, scale: number): void {
+  if (narrowTimer) clearTimeout(narrowTimer);
+  narrowTimer = undefined;
+  const apply = (): void => {
+    if (!win || win.isDestroyed()) return;
+    shaped = { width, scale };
+    win.setShape([{ x: WINDOW_WIDTH - width, y: 0, width, height: SHAPE_HEIGHT }]);
+  };
+  // Windows keeps the shape in real pixels, so another display scale needs it set again.
+  if (!shaped || width > shaped.width || scale !== shaped.scale) apply();
+  else if (width < shaped.width) narrowTimer = setTimeout(apply, NARROW_MS);
+}
+
+/**
+ * The user starts to drag the panel's left edge. Near a screen edge the widget is shown away
+ * from its anchor; the right edge that must stay put is the one the user sees.
+ * @returns how wide the visible part can get before it reaches the screen's left edge
+ */
+function startWidthChange(): number | undefined {
+  if (!win || !anchor) return undefined;
+  const bounds = win.getBounds();
+  const right = bounds.x + bounds.width;
+  // One or two pixels are rounding on a scaled display, not another place.
+  if (Math.abs(right - anchor.right) > 2) {
+    anchor = { ...anchor, right };
+    saveAnchorSoon();
+  }
+  return anchor.right - displayAt(anchor).workArea.x;
 }
 
 function showWidget(): void {
@@ -156,9 +217,9 @@ function hideWidget(): void {
 async function createWindow(): Promise<void> {
   anchor = loadAnchor();
   win = new BrowserWindow({
-    width: 368,
-    height: 96,
-    x: anchor.right - 368,
+    width: WINDOW_WIDTH,
+    height: visible.height,
+    x: anchor.right - WINDOW_WIDTH,
     y: anchor.top,
     frame: false,
     transparent: true,
@@ -188,6 +249,8 @@ async function createWindow(): Promise<void> {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setMenu(null);
+  // Before the window is first shown, so its empty part never takes a click.
+  place();
 
   // The page may only ever show the hub's own UI.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -242,7 +305,9 @@ async function takeScreenshotIfAsked(): Promise<void> {
   if (!target || !win) return;
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.AGENT_WIDGET_SCREENSHOT_DELAY ?? 3500)));
   try {
-    const image = await win.webContents.capturePage();
+    // Only the part that shows: the window is always as wide as the widest panel.
+    const { width, height } = visible;
+    const image = await win.webContents.capturePage({ x: WINDOW_WIDTH - width, y: 0, width, height });
     fs.writeFileSync(target, image.toPNG());
   } catch {
     // A failed screenshot must not break the widget.
@@ -323,8 +388,7 @@ function refreshTrayMenu(): void {
         click: () => {
           anchor = defaultAnchor();
           saveAnchorSoon();
-          const bounds = win?.getBounds();
-          if (bounds) place(bounds.width, bounds.height);
+          place();
           showWidget();
         },
       },
@@ -403,7 +467,7 @@ function releaseKeyboard(handBack: boolean): void {
 }
 
 /** Messages are only accepted from the hub's own page in the widget window's main frame. */
-function fromOurPage(event: Electron.IpcMainEvent): boolean {
+function fromOurPage(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
   const frame = event.senderFrame;
   return Boolean(win && frame && event.sender === win.webContents && frame === win.webContents.mainFrame && frame.url.startsWith(`${baseUrl}/`));
 }
@@ -412,7 +476,19 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 
 function registerIpc(): void {
   ipcMain.on('aw:resize', (event, width: unknown, height: unknown) => {
-    if (fromOurPage(event) && isNumber(width) && isNumber(height)) place(width, height);
+    if (!fromOurPage(event) || !isNumber(width) || !isNumber(height)) return;
+    visible = { width, height };
+    place();
+  });
+
+  // The panel's width is changed in the page. It only needs to know how far it can go.
+  ipcMain.handle('aw:width-start', (event) => (fromOurPage(event) ? startWidthChange() : undefined));
+
+  // Links in what an agent wrote open in the browser. The address is untrusted, so it is
+  // checked here too, whatever the page decided.
+  ipcMain.on('aw:open-link', (event, value: unknown) => {
+    const address = fromOurPage(event) ? webAddress(value) : undefined;
+    if (address) void shell.openExternal(address).catch(() => undefined);
   });
 
   ipcMain.on('aw:hide', (event) => {
@@ -424,21 +500,25 @@ function registerIpc(): void {
   // The cursor is read here, from the operating system. Coordinates reported by the page
   // lag behind while its own window is moving, which makes the window jitter.
   ipcMain.on('aw:drag-start', (event) => {
-    if (fromOurPage(event) && anchor) dragBase = { anchor: { ...anchor }, cursor: screen.getCursorScreenPoint() };
+    if (fromOurPage(event) && anchor) dragBase = { anchor: { ...anchor }, cursor: screen.getCursorScreenPoint(), moved: false };
   });
   ipcMain.on('aw:drag-move', (event) => {
     if (!fromOurPage(event) || !win || !dragBase) return;
+    dragBase.moved = true;
     const cursor = screen.getCursorScreenPoint();
     anchor = {
       right: dragBase.anchor.right + cursor.x - dragBase.cursor.x,
       top: dragBase.anchor.top + cursor.y - dragBase.cursor.y,
     };
-    const bounds = win.getBounds();
-    place(bounds.width, bounds.height);
+    place();
   });
   ipcMain.on('aw:drag-end', (event) => {
     if (!fromOurPage(event) || !win || !dragBase) return;
+    const { moved } = dragBase;
     dragBase = undefined;
+    // A press without movement is a click. Near a screen edge the widget may be shown away from
+    // its anchor, and a click must not make that its place.
+    if (!moved) return;
     // Remember where the window really ended up, after it was kept on screen.
     const bounds = win.getBounds();
     anchor = { right: bounds.x + bounds.width, top: bounds.y };

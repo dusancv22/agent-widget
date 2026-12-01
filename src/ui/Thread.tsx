@@ -1,6 +1,7 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import type { AgentSession } from '../shared/types';
 import { useConversation } from './chat';
+import { Markdown } from './Markdown';
 
 /** Messages shown before "Show earlier messages": more for a chat run from here, where the thread is the main view. */
 const SHOWN_PRIMARY = 12;
@@ -39,6 +40,7 @@ export function Thread({ session, primary }: ThreadProps): ReactElement | null {
     return (
       <section>
         <h3 className="detail__label">Last reply</h3>
+        {/* May be the hub's own note about an error, so it is shown exactly as it is. */}
         <p className="detail__reply">{session.lastMessage}</p>
       </section>
     );
@@ -76,8 +78,17 @@ export function Thread({ session, primary }: ThreadProps): ReactElement | null {
       <ol className="thread__list">
         {shown.map((entry, index) => (
           <li key={`${conversation.entries.length - shown.length + index}`} className={`msg msg--${entry.role}`}>
-            <span className="msg__who">{entry.role === 'user' ? 'You' : 'Claude'}</span>
-            {entry.text && <p className="msg__text">{entry.text}</p>}
+            {/* Claude often writes several messages in a row: the name is shown once, above the first. */}
+            {shown[index - 1]?.role !== entry.role && <span className="msg__who">{entry.role === 'user' ? 'You' : 'Claude'}</span>}
+            {/* The user's own words stay exactly as typed. Claude writes Markdown. */}
+            {entry.text &&
+              (entry.role === 'user' ? (
+                <p className="msg__text">{entry.text}</p>
+              ) : (
+                <div className="msg__reply">
+                  <Markdown text={entry.text} />
+                </div>
+              ))}
             {entry.images ? <span className="msg__pictures">{entry.images === 1 ? '1 picture' : `${entry.images} pictures`}</span> : null}
           </li>
         ))}

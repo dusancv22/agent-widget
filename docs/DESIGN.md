@@ -130,7 +130,8 @@ All animation stops when the system asks for reduced motion. The orbiting dot is
 └──────────────────────────────────────────┘
 ```
 
-- The panel is 344 px wide.
+- The panel is 344 px wide until its left edge is dragged, up to 960 px. The handle is a small tab beside the panel, in the panel's own colour with a chalk line. It sits outside, so it takes no room from the content and never covers the status edges of the rows. Double-clicking it returns to 344 px, which is also the smallest width. Only the desktop widget has it.
+- The collapsed strip keeps its own width.
 - By default its height follows its content, up to a limit, after which the list scrolls.
 - Dragging the grip at the bottom gives it a fixed height. Double-clicking the grip returns to automatic.
 - Clicking a row replaces the list with that agent's details: plan, latest steps, last command, last reply.
@@ -170,7 +171,23 @@ The same page runs in a phone's browser (Phase 4). Below 600 px wide, and only o
 
 ## Writing to agents
 
-The New chat view and the message box under a chat's details use the panel's own vocabulary: the sunken background for text boxes, chalk lines, the drafting typeface. Sending is a neutral act, so **Send** and **Start chat** are chalk white on the panel, and the chosen model is drawn the same way. None of them use marigold, mint or working blue. In the thread, the user's messages carry a chalk rule on their left and Claude's are plain, so the two read apart without bubbles. The whole text of an edit waiting for permission is shown in a scrollable monospace box under its one-line summary.
+The New chat view and the message box under a chat's details use the panel's own vocabulary: the sunken background for text boxes, chalk lines, the drafting typeface. Sending is a neutral act, so **Send** and **Start chat** are chalk white on the panel, and the chosen model is drawn the same way. None of them use marigold, mint or working blue. In the thread, the user's messages carry a chalk rule on their left and stay exactly as typed. Claude's start with a small neutral dot, as in Claude Code, so several in a row stay apart, and a name is shown only when the speaker changes. The whole text of an edit waiting for permission is shown in a scrollable monospace box under its one-line summary.
+
+## What agents write
+
+Claude's messages are formatted the way Claude Code's panel in VS Code does it, in the widget's own look:
+
+- **Text** is chalk, slightly softened, so headings and bold in full chalk stand out. In the desktop window it uses weight 350 instead of 400, because text in a see-through window is drawn heavier and bold was hard to see. A phone keeps 400.
+- **Line breaks** inside a paragraph are kept.
+- **Code** inside text has a light tint. Code blocks sit on the sunken background, and long lines scroll sideways so the code keeps its shape.
+- **Tables** have chalk lines and a raised header row. They are as wide as they need to be, and scroll sideways when that is more than the panel.
+- **Links** are underlined chalk, never blue, because blue means "working". A file or another address that cannot be opened from here has a dotted underline, with its path in the tooltip.
+- **Where a link leads** is shown after it in faint chalk when its label does not say so: another site than the label names, or the path of a file.
+- **Numbered lists** use numbers at every level and keep the ones the agent wrote, because "use option 2" must mean the same as in the chat. A file name on a code block's first line is shown above the code.
+- **Finished tasks** in a list have a chalk tick. Mint ticks belong to the agents' own steps.
+- Sizes are in `em`, so they grow with the phone's larger text.
+
+A permission prompt is never formatted. What is allowed must be readable exactly as it is, and formatting can hide things, such as where a link goes.
 
 ## Plan usage
 

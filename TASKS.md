@@ -109,6 +109,17 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 - [ ] Owner: switch a chat's model or effort and check that the widget follows after the next reply
 - [ ] Later, if wanted: show fast mode (`message.usage.speed`; only `standard` has been seen so far)
 
+## Width and readable messages (requested 2026-12-01)
+
+- [x] Set the widget's width by dragging a handle on its left edge, without shaking, with double-click to return to normal; everything inside fills the new width
+- [x] Claude's messages formatted as in Claude Code (headings, lists, tables, code, links), on the desktop and the phone; the user's messages and permission prompts stay exact
+- [x] Web links in messages open in the browser, checked by the shell
+- [x] Independent code review, every finding fixed (docs/PROOF-TEST.md, "Review of the width and formatted messages")
+- [x] Owner's first try (2026-12-01): the width works, but the panel flashed when resized. Fixed with a window that is always wide and shaped to the panel
+- [x] Found by the review, older than this change: after a click on the header, the widget was not brought back to the top every 15 seconds until it was moved
+- [x] Owner: the flash is gone (2026-12-01)
+- [ ] Owner: read a few real chats at the new width, and drag the handle on the second monitor
+
 ## Phase 3: hub-run agents
 
 Agreed split (2026-11-22): existing VS Code chats are continued from the phone with Claude Code's Remote Control in the Claude app; Agent Widget starts new chats in existing projects itself.

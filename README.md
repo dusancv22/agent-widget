@@ -31,7 +31,7 @@ Version 0.1.0 covers **monitoring**:
 - a working agent is visibly animated, so a glance tells working from waiting
 - chats of the same project share a colour
 - a button that brings the right VS Code chat tab to the front
-- move the widget, set its height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
+- move the widget, set its width and height, shrink it to a strip, remove an agent from the list, turn sounds off, hide to the tray
 
 Since then: answering questions from the widget, plan usage bars, the phone web app with notifications and a home-screen icon (see "From your phone"), and starting new chats in your projects from the widget or the phone, with a thread and a message box that takes pictures (see "Starting a chat from here"). See [PLANNING.md](PLANNING.md) for the roadmap and [TASKS.md](TASKS.md) for the task list.
 
@@ -66,11 +66,12 @@ To have it start when you sign in to Windows, right-click the tray icon and tick
   - Plan approvals and terminal sessions are still answered in the chat.
 - **Plan usage:** the strip at the bottom shows how much of your Claude and Codex plan limits is used, and when each one starts over. A bar turns coral close to the limit. Claude's numbers are the ones `/usage` shows, read every 3 minutes with your Claude login. The token is only sent to Anthropic, never logged or stored. When that is not possible, the Claude app's own record is used. Codex's numbers come from its session files and are as of your last Codex task. The small arrow in its corner folds it into one line with each provider's fullest limit. Click that line to open it again.
 - **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
-- **See details:** click a row. The back arrow returns to the list.
+- **See details:** click a row. The back arrow returns to the list. Claude's messages are formatted as in Claude Code: headings, lists, tables, code and links. A web link opens in your browser. Your own messages are shown exactly as you typed them.
 - **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.
 - **Remove an agent:** the cross on a row. It comes back by itself if the agent starts working again.
 - **Shrink:** the chevron in the header turns the panel into a strip of characters. Click a character to open it.
 - **Move:** drag the header (or the strip). The position is remembered.
+- **Change the width:** drag the handle on the left edge, up to 960 px. The right edge stays where it is, and the text and everything else fills the new width. Double-click the handle to go back to the normal width.
 - **Change the height:** drag the grip at the bottom edge. The list scrolls inside. Double-click the grip to go back to automatic height.
 - **Hide:** the cross in the header hides the widget. Click the tray icon to show it again.
 - **Quit:** right-click the tray icon. "Quit widget (keep tracking in the background)" leaves the hub running. "Quit widget and stop tracking" stops both.
