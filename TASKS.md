@@ -119,7 +119,7 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 - [x] Found by the review, older than this change: after a click on the header, the widget was not brought back to the top every 15 seconds until it was moved
 - [x] Owner: the flash is gone (2026-12-01)
 - [x] Owner: the handle works on the second monitor too (2026-12-01)
-- [ ] Owner: read a few real chats at the new width
+- [x] Owner: real chats read fine at the new width (2026-12-01)
 
 ## Phase 3: hub-run agents
 
