@@ -99,7 +99,7 @@ Chats started from Agent Widget use the Claude Code login on your computer. They
 | Hub | Node.js, TypeScript |
 | Chats started from Agent Widget | Claude Agent SDK |
 | Phone access | Cloudflare Access and Tunnel, Web Push |
-| Tests | Vitest 3 |
+| Tests | Vitest 4 |
 
 Built with AI-assisted development (Claude). Dusan made the product decisions and tested the app on his own computer and phone. Separate AI agents did the recorded code reviews. The [proof log](docs/PROOF-TEST.md) shows what was checked, and how.
 
@@ -108,7 +108,7 @@ Built with AI-assisted development (Claude). Dusan made the product decisions an
 You need:
 
 - Windows 10 or 11 (built and tested on Windows 10)
-- Node.js 22.12 or newer (developed with 23.8)
+- Node.js 22.12 or newer in version 22, or 24 and newer. It was developed with 23.8, where the app and tests also work, but `npm install` warns that Vitest does not officially support Node 23
 - Git
 - Claude Code or Codex, to track real agents (tested with the Claude Code extension for VS Code, from version 2.1.329)
 

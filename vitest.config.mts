@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 // the UI's pure functions, and what the UI draws for an agent's messages.
 export default defineConfig({
   // The same JSX as the UI build (tsconfig.ui.json), so components can be drawn in tests.
-  esbuild: { jsx: 'automatic' },
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
