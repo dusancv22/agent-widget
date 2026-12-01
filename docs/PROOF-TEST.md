@@ -81,9 +81,9 @@ Each run is one short request on the smallest model.
 
 ## 5. The jump link
 
-**How.** Another application (WhatsApp) was in the foreground. A file from the project was opened in VS Code in the background with the `code` command, then the link `vscode://anthropic.claude-code/open?session=<this session's id>` was opened. The title of the foreground window was read before and after.
+**How.** Another application was in the foreground. A file from the project was opened in VS Code in the background with the `code` command, then the link `vscode://anthropic.claude-code/open?session=<this session's id>` was opened. The title of the foreground window was read before and after.
 
-**Result.** The foreground window changed from WhatsApp to the VS Code window, and its title was the title of the chat, which means the chat tab was the active tab. No confirmation dialog appeared.
+**Result.** The foreground window changed from that application to the VS Code window, and its title was the title of the chat, which means the chat tab was the active tab. No confirmation dialog appeared.
 
 ## 6. The widget window
 
@@ -265,15 +265,15 @@ Not covered yet: the real Cloudflare Tunnel and Access login (step 3), and a rea
 
 ## 16. The phone over the internet
 
-**Set-up (2026-11-22).** Cloudflare Access application "Agent Widget" for `agents.howtorhino.com`, with a policy that includes only the owner's email, one-time-PIN login, one-week sessions, and HTTP-only plus binding cookies. Tunnel `agent-widget`, run by the hub, with its only service the phone door on 127.0.0.1:47616. The hub's own `allowedEmails` lists the same single address.
+**Set-up (2026-11-22).** The hostname, team name and addresses in this section are placeholders. Cloudflare Access application "Agent Widget" for `agents.example.com`, with a policy that includes only the owner's email, one-time-PIN login, one-week sessions, and HTTP-only plus binding cookies. Tunnel `agent-widget`, run by the hub, with its only service the phone door on 127.0.0.1:47616. The hub's own `allowedEmails` lists the same single address.
 
 **Checks.**
 
-- Without a login, both `https://agents.howtorhino.com/` and `/api/state` answered 302 to `howtorhino.cloudflareaccess.com/cdn-cgi/access/login/…`, with the application's AUD tag. Nothing reaches the computer without the Access login.
-- The tunnel registered four connections (Vienna and Belgrade). One timed out after about 12 minutes ("no recent network activity") and cloudflared carried on with the others, which is its normal behaviour.
+- Without a login, both `https://agents.example.com/` and `/api/state` answered 302 to `<your-team>.cloudflareaccess.com/cdn-cgi/access/login/…`, with the application's AUD tag. Nothing reaches the computer without the Access login.
+- The tunnel registered four connections. One timed out after about 12 minutes ("no recent network activity") and cloudflared carried on with the others, which is its normal behaviour.
 - The owner opened the address on an Android phone over the internet, signed in with the emailed code, tapped "Ask the computer for a code", and typed the code the widget showed. The remote log recorded "asked to pair" and, 15 seconds later, "paired" for "Android phone, Chrome". `npm run devices` listed that phone.
 
-**A mistake on the way, and its fix.** `cloudflared tunnel route dns` without `--config` read the default `~/.cloudflared/config.yml`, which belongs to the website's `wspaytest` payment-test tunnel, and pointed `agents.howtorhino.com` at that tunnel. Nothing was exposed (the Access login stood in front, and `wspaytest` was not running and serves only its own address). The record's target was changed in the dashboard to the `agent-widget` tunnel, with the owner's approval; no other record was touched. The hub always passes `--config`.
+**A mistake on the way, and its fix.** `cloudflared tunnel route dns` without `--config` read the default `~/.cloudflared/config.yml`, which belongs to a second tunnel on the same machine, and pointed `agents.example.com` at that tunnel. Nothing was exposed: the Access login stood in front, and the second tunnel was not running and serves only its own address. The record's target was changed in the dashboard to the `agent-widget` tunnel, with the owner's approval. No other record was touched. The hub always passes `--config`.
 
 ## 17. A chat started by the hub
 
@@ -392,7 +392,7 @@ On 2026-11-20 a separate review agent read the whole code base without being sho
 
 Smaller findings that were fixed: input checks at the hub's boundary, size caps, a content security policy, no-store on API responses, a stalled screen no longer growing memory, transcript paths restricted to Claude Code's folder, stricter checks in the desktop shell, a UI stream that reconnects after an error response, and several installer edge cases.
 
-Left for later, listed in [TASKS.md](../TASKS.md): showing in the UI when the hooks carry an old token, rotating the log while the hub runs, and keeping settings backups outside Claude Code's folder.
+Left for later, listed in [TASKS.md](TASKS.md): showing in the UI when the hooks carry an old token, rotating the log while the hub runs, and keeping settings backups outside Claude Code's folder.
 
 ### Review of answering questions (2026-11-22)
 
@@ -457,7 +457,7 @@ An independent reviewer read the first build and tried it in its own test setup.
 |---|---|
 | A crafted message of 8000 characters froze the page for 1.2 s, and twelve of them for 15 s. The stress test did not have such a message. | Fixed. Backticks and brackets are paired once for the whole text. Reading that message takes about 1 ms, and it is now in the tests. The larger search then found a similar case with brackets (207 ms), also fixed. |
 | Table cells disappeared when a row had too many, for example because of a "|" inside code | Fixed. A "|" inside code does not split a row that has too many cells, and any left over stay in the last cell. |
-| Windows paths outside code lost backslashes (`Dusan\.claude`). The hub's own error notes were formatted too. | Fixed. Backslashes in paths are kept, and that note is shown exactly as it is. |
+| Windows paths outside code lost backslashes (`Alex\.claude`). The hub's own error notes were formatted too. | Fixed. Backslashes in paths are kept, and that note is shown exactly as it is. |
 | If the handle disappeared in the middle of a drag, the window stayed wide and took clicks | Gone. The window is never held wide; only its shape changes, and it always catches up. |
 | A click on the handle could change where the widget sits | Fixed. Only moving it, or really dragging the handle, does. The same was true of a click on the header. |
 | Third-level bullets in numbered steps moved up a level; numbers inside lists became letters, and numbered tasks lost theirs | Fixed. Our own check of the pictures also found that two numbered lists with a blank line between them were numbered as one. The written numbers are now kept. |

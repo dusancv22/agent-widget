@@ -1,6 +1,6 @@
 # Planning
 
-Goals, decisions and roadmap for Agent Widget. The task list is in [TASKS.md](TASKS.md). The technical description is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Goals, decisions and roadmap for Agent Widget. The task list is in [TASKS.md](TASKS.md). The technical description is in [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
 Last updated: 2026-11-20.
 
@@ -23,7 +23,7 @@ Requirements, in the owner's words and order:
 | **Electron and TypeScript** for the desktop shell. | Node was already installed and Rust was not. The interface is HTML and CSS, and always-on-top frameless windows are routine in Electron. The cost is memory: measured at about 390 MB of working set across its five processes on 2026-11-20 (window, renderer, graphics, a helper, and the hub at about 60 MB), which is more than the 150 MB first estimated. Since the shell is thin, it could be replaced by a lighter one later without touching the hub or the UI. |
 | **Hooks** for Claude Code. | They push every event the moment it happens, cover every Claude Code host with one configuration, and are the only way to answer a permission prompt from outside. |
 | **Reading session files** for Codex. | Codex writes a complete event log per conversation. Reading it needs no change to Codex's configuration, where a `notify` program is already set up for something else. |
-| **Own name and look.** | The reference video's branding belongs to its author. See [docs/DESIGN.md](docs/DESIGN.md). |
+| **Own name and look.** | The reference video's branding belongs to its author. See [docs/DESIGN.md](DESIGN.md). |
 | Version 0.1 **only observes**. | Monitoring cannot disturb the agents. Answering prompts touches the permission flow of every chat and gets its own phase with its own test. |
 | **Server-Sent Events** for live updates. | One-way, reconnects by itself, no extra library, and passes through ordinary proxies and tunnels. |
 | The hub listens on the **loopback address only**, with a secret token. | Session data includes commands and their output. See the security model in the architecture document. |
@@ -72,12 +72,12 @@ The widget has the same limit for VS Code chats. Agents the hub runs itself are 
 
 | Phase | Content | Status |
 |---|---|---|
-| 0 | Proof test of the mechanisms | Done, see [docs/PROOF-TEST.md](docs/PROOF-TEST.md) |
+| 0 | Proof test of the mechanisms | Done, see [docs/PROOF-TEST.md](PROOF-TEST.md) |
 | 1 | Desktop widget, monitoring: hub, Claude Code and Codex adapters, list, details, jump to chat, sounds, tray | Done in 0.1.0 |
 | 2 | Desktop widget, interactive: Allow and Deny, answering questions | Built and proven end to end; the owner's hand check of answering a question is open |
 | – | Usage limits: bars for the Claude and Codex plan limits | Built; the owner's comparison with `/usage` is open |
 | 3 | Hub-run agents: start a new chat in an existing project from the widget or the phone, its thread and message box | Built 2026-11-22 (live test passed); continuing a chat from a copy is open |
-| 4 | Phone web app: tunnel, login, mobile layout, push notifications | Live at `agents.howtorhino.com` since 2026-11-22 (owner's phone paired); notifications and the home-screen app built and checked on the owner's phone 2026-11-23 |
+| 4 | Phone web app: tunnel, login, mobile layout, push notifications | Live on the owner's own hostname since 2026-11-22 (owner's phone paired); notifications and the home-screen app built and checked on the owner's phone 2026-11-23 |
 | 5 | Hub starts at boot, before sign-in | Planned, needs a feasibility test |
 
 Each phase is tested on the desktop before the next one starts. The phone comes last on purpose: by then every command already works locally.
@@ -86,7 +86,7 @@ Each phase is tested on the desktop before the next one starts. The phone comes 
 
 | Item | Notes |
 |---|---|
-| A held hook call and the VS Code prompt | Resolved on 2026-11-20: they run side by side, the first answer wins, and a late answer is ignored (`docs/PROOF-TEST.md`, section 10). Claude Code does not release a held call when VS Code answers, so the hub releases it itself. Terminal sessions were not tested and are not held. |
+| A held hook call and the VS Code prompt | Resolved on 2026-11-20: they run side by side, the first answer wins, and a late answer is ignored (`PROOF-TEST.md`, section 10). Claude Code does not release a held call when VS Code answers, so the hub releases it itself. Terminal sessions were not tested and are not held. |
 | Codex live behaviour | The adapter was written from recorded files. It needs a look at a live Codex task, and a decision on whether Codex's own hook or notify system would give better data. |
 | The Claude desktop app | Expected to be covered by the same hooks. Not seen live. There is no jump to its chats yet. Cowork sessions run in a virtual machine and are probably not reachable. |
 | Jumping with several VS Code windows | Works in the case tested. Needs trying with a different window used last. |

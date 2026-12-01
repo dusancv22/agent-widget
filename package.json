@@ -1,6 +1,7 @@
 {
   "name": "agent-widget",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Always-on-top desktop widget that tracks AI coding agent sessions (Claude Code, Codex)",
   "main": "dist/desktop/main.js",

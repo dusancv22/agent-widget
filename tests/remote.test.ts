@@ -96,7 +96,7 @@ describe('the phone door settings', () => {
 
   it('accepts ordinary addresses, whatever letters they contain', () => {
     // A damaged pattern once refused every address with the letter "s" in it.
-    const emails = ['dusan@howtorhino.com', 'first.last+tag@sub.example.co.uk', 'Sam.Smith@Example.org'];
+    const emails = ['alex@example.com', 'first.last+tag@sub.example.co.uk', 'Sam.Smith@Example.org'];
     expect(parseRemoteSettings(JSON.stringify({ ...good, allowedEmails: emails })).settings?.allowedEmails).toEqual(emails.map((e) => e.toLowerCase()));
   });
 

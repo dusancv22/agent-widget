@@ -31,7 +31,7 @@ async function waitFor(check: () => boolean, ms = 2000): Promise<void> {
 
 describe('the project list', () => {
   it('writes paths one way and refuses anything that is not an absolute local path', () => {
-    expect(normalizeProjectPath('c:/Users/Dusan/source/repos/Agent-widget/')).toBe('C:\\Users\\Dusan\\source\\repos\\Agent-widget');
+    expect(normalizeProjectPath('c:/Users/Alex/source/repos/Agent-widget/')).toBe('C:\\Users\\Alex\\source\\repos\\Agent-widget');
     expect(normalizeProjectPath('C:\\a\\\\b')).toBe('C:\\a\\b');
     expect(normalizeProjectPath('C:\\')).toBeUndefined();
     expect(normalizeProjectPath('relative\\path')).toBeUndefined();
@@ -41,26 +41,26 @@ describe('the project list', () => {
   });
 
   it('names transcript folders the way Claude Code does', () => {
-    expect(transcriptFolderName('C:\\Users\\Dusan\\source\\repos\\Agent-widget')).toBe('C--Users-Dusan-source-repos-Agent-widget');
+    expect(transcriptFolderName('C:\\Users\\Alex\\source\\repos\\Agent-widget')).toBe('C--Users-Alex-source-repos-Agent-widget');
   });
 
   it('leaves out the home folder, application data, Claude Code folders and Windows', () => {
-    const home = 'C:\\Users\\Dusan';
-    expect(isExcludedProject('C:\\Users\\Dusan', home)).toBe(true);
-    expect(isExcludedProject('C:\\Users\\Dusan\\AppData\\Local\\Temp\\x', home)).toBe(true);
-    expect(isExcludedProject('C:\\Users\\Dusan\\source\\repos\\a\\.claude\\worktrees\\w', home)).toBe(true);
+    const home = 'C:\\Users\\Alex';
+    expect(isExcludedProject('C:\\Users\\Alex', home)).toBe(true);
+    expect(isExcludedProject('C:\\Users\\Alex\\AppData\\Local\\Temp\\x', home)).toBe(true);
+    expect(isExcludedProject('C:\\Users\\Alex\\source\\repos\\a\\.claude\\worktrees\\w', home)).toBe(true);
     expect(isExcludedProject('C:\\Windows\\System32', home)).toBe(true);
-    expect(isExcludedProject('C:\\Users\\Dusan\\source\\repos\\a', home)).toBe(false);
+    expect(isExcludedProject('C:\\Users\\Alex\\source\\repos\\a', home)).toBe(false);
   });
 
   it('merges the sources: each folder once, most recently used first, existing folders only', () => {
     const list = mergeProjects(
       {
-        home: 'C:\\Users\\Dusan',
-        configured: ['C:/Users/Dusan/source/repos/Alpha', 'C:/Users/Dusan/source/repos/beta', 'C:/Users/Dusan', 'C:/Users/Dusan/source/repos/gone'],
-        transcriptFolders: new Map([['C--Users-Dusan-source-repos-beta', 500]]),
-        sessions: [{ cwd: 'c:\\users\\dusan\\source\\repos\\alpha', updatedAt: 300 }],
-        discovered: ['C:\\Users\\Dusan\\source\\repos\\gamma'],
+        home: 'C:\\Users\\Alex',
+        configured: ['C:/Users/Alex/source/repos/Alpha', 'C:/Users/Alex/source/repos/beta', 'C:/Users/Alex', 'C:/Users/Alex/source/repos/gone'],
+        transcriptFolders: new Map([['C--Users-Alex-source-repos-beta', 500]]),
+        sessions: [{ cwd: 'c:\\users\\alex\\source\\repos\\alpha', updatedAt: 300 }],
+        discovered: ['C:\\Users\\Alex\\source\\repos\\gamma'],
       },
       (p) => !p.endsWith('gone'),
     );
@@ -72,7 +72,7 @@ describe('the project list', () => {
   });
 
   it('searches the folders that hold several known projects, but never the home folder', () => {
-    expect(projectRoots(['C:\\repos\\a', 'C:\\repos\\b', 'C:\\work\\c', 'C:\\Users\\Dusan\\x', 'C:\\Users\\Dusan\\y'], 'C:\\Users\\Dusan')).toEqual(['C:\\repos']);
+    expect(projectRoots(['C:\\repos\\a', 'C:\\repos\\b', 'C:\\work\\c', 'C:\\Users\\Alex\\x', 'C:\\Users\\Alex\\y'], 'C:\\Users\\Alex')).toEqual(['C:\\repos']);
   });
 
   describe('built from files', () => {
@@ -113,9 +113,9 @@ describe('the project list', () => {
   it('filters by every word of the search, on the screen', () => {
     const list = [
       { path: 'C:\\repos\\Agent-widget', name: 'Agent-widget' },
-      { path: 'C:\\repos\\How-to-Rhino-Website', name: 'How-to-Rhino-Website' },
+      { path: 'C:\\repos\\Example-Website', name: 'Example-Website' },
     ];
-    expect(filterProjects(list, 'rhino web').map((p) => p.name)).toEqual(['How-to-Rhino-Website']);
+    expect(filterProjects(list, 'example web').map((p) => p.name)).toEqual(['Example-Website']);
     expect(filterProjects(list, '  ')).toHaveLength(2);
     expect(filterProjects(list, 'repos agent')).toHaveLength(1);
   });
@@ -712,11 +712,11 @@ describe('fixes from the code review', () => {
   });
 
   it('knows which folders Claude Code trusts, a folder above counting too', () => {
-    const trusted = new Set(['c:\\users\\dusan\\source\\repos\\alpha', 'c:\\work']);
-    expect(isTrustedProject('C:\\Users\\Dusan\\source\\repos\\alpha', trusted)).toBe(true);
+    const trusted = new Set(['c:\\users\\alex\\source\\repos\\alpha', 'c:\\work']);
+    expect(isTrustedProject('C:\\Users\\Alex\\source\\repos\\alpha', trusted)).toBe(true);
     expect(isTrustedProject('C:\\work\\deep\\project', trusted)).toBe(true);
-    expect(isTrustedProject('C:\\Users\\Dusan\\source\\repos\\beta', trusted)).toBe(false);
-    const list = mergeProjects({ home: 'C:\\Users\\Dusan', configured: ['C:/work/a', 'C:/repos/b'], transcriptFolders: new Map(), sessions: [], discovered: [], trusted: ['C:/work'] }, () => true);
+    expect(isTrustedProject('C:\\Users\\Alex\\source\\repos\\beta', trusted)).toBe(false);
+    const list = mergeProjects({ home: 'C:\\Users\\Alex', configured: ['C:/work/a', 'C:/repos/b'], transcriptFolders: new Map(), sessions: [], discovered: [], trusted: ['C:/work'] }, () => true);
     expect(Object.fromEntries(list.map((p) => [p.name, p.trusted]))).toEqual({ a: true, b: false });
   });
 

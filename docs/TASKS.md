@@ -11,11 +11,11 @@ Last updated: 2026-11-23.
 - [x] Measure the cost of a stopped hub
 - [x] Confirm an outside "allow" is honoured (on the build VS Code runs)
 - [x] Confirm the jump link focuses the right chat tab
-- [x] Write up the results in `docs/PROOF-TEST.md`
+- [x] Write up the results in `PROOF-TEST.md`
 
 ## Phase 1: desktop widget, monitoring (done in 0.1.0)
 
-- [x] Project set-up: TypeScript, Vite, Vitest, Electron, private GitHub repository
+- [x] Project set-up: TypeScript, Vite, Vitest, Electron, GitHub repository
 - [x] Hub: config and token, HTTP server, session store, event stream
 - [x] Claude Code adapter: hook reducer, tool describer, transcript reader, start-up discovery
 - [x] Hook installer and uninstaller with backup
@@ -42,7 +42,7 @@ Owner feedback:
 - [x] Chats of the same project share a colour (character and a swatch before the project name), and get different shapes within the project
 - [x] Twelve solids instead of five, and a shape repeats on screen only once all twelve are in use
 
-Independent code review (details in `docs/PROOF-TEST.md`):
+Independent code review (details in `PROOF-TEST.md`):
 
 - [x] A permission prompt is tied to its own tool call, so parallel calls and subagents do not clear it
 - [x] Sessions blocked on a prompt are never demoted or removed by housekeeping
@@ -114,7 +114,7 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 - [x] Set the widget's width by dragging a handle on its left edge, without shaking, with double-click to return to normal; everything inside fills the new width
 - [x] Claude's messages formatted as in Claude Code (headings, lists, tables, code, links), on the desktop and the phone; the user's messages and permission prompts stay exact
 - [x] Web links in messages open in the browser, checked by the shell
-- [x] Independent code review, every finding fixed (docs/PROOF-TEST.md, "Review of the width and formatted messages")
+- [x] Independent code review, every finding fixed (PROOF-TEST.md, "Review of the width and formatted messages")
 - [x] Owner's first try (2026-12-01): the width works, but the panel flashed when resized. Fixed with a window that is always wide and shaped to the panel
 - [x] Found by the review, older than this change: after a click on the header, the widget was not brought back to the top every 15 seconds until it was moved
 - [x] Owner: the flash is gone (2026-12-01)
@@ -134,8 +134,8 @@ Agreed split (2026-11-22): existing VS Code chats are continued from the phone w
 - [x] Full text of an edit on its permission prompt, so a phone can allow an edit it has seen
 - [x] VS Code chats: put text into the chat's message box from the desktop widget
 - [x] VS Code chats on the phone: a pointer to Remote Control in the Claude app
-- [x] Live test with Haiku: a held Write prompt allowed, the file written, a second turn (docs/PROOF-TEST.md, section 17)
-- [x] Independent code review, every finding fixed or kept on purpose (docs/PROOF-TEST.md, "Review of chats started by the hub"); resume after a hub restart checked live
+- [x] Live test with Haiku: a held Write prompt allowed, the file written, a second turn (PROOF-TEST.md, section 17)
+- [x] Independent code review, every finding fixed or kept on purpose (PROOF-TEST.md, "Review of chats started by the hub"); resume after a hub restart checked live
 - [x] Owner: start a chat from the phone, send a follow-up, and allow a command from it (2026-11-23, recorded in the phone door's log)
 - [x] Owner: attach a photo from the phone and use it over mobile data (2026-11-23)
 - [ ] Owner: allow a file edit from the phone
@@ -144,20 +144,20 @@ Agreed split (2026-11-22): existing VS Code chats are continued from the phone w
 
 ## Phase 4: phone web app
 
-- [x] Security review of the phone door before anything is exposed (2026-11-22; every finding fixed, see docs/PROOF-TEST.md, section 15)
+- [x] Security review of the phone door before anything is exposed (2026-11-22; every finding fixed, see PROOF-TEST.md, section 15)
 - [ ] Move project colour assignment into the hub, so the phone and the desktop show the same colours
 - [x] Device pairing and a login check in the hub, separate from the local token (`src/hub/remote/`: Access token check, pairing with a code approved in the widget, phone door on its own port)
 - [x] Audit log of remote actions (`~/.agent-widget/remote.log`)
 - [x] Mobile layout of the UI: full screen, finger-sized buttons, no strip view, desktop-only notes hidden (checked with `scripts/phone-preview.mjs` at 390x844)
-- [x] Cloudflare Tunnel and login in front of the hub (2026-11-22: Access application "Agent Widget" for `agents.howtorhino.com`, own policy for the owner's email, email code, one-week sessions, binding cookie; tunnel `agent-widget` run by the hub)
+- [x] Cloudflare Tunnel and login in front of the hub (2026-11-22: Access application "Agent Widget" for the owner's hostname, own policy for the owner's email, email code, one-week sessions, binding cookie; tunnel `agent-widget` run by the hub)
 - [x] Pair the owner's phone over the tunnel (2026-11-22, Android phone, Chrome)
 - [ ] Owner: answer a real prompt from the phone over mobile data
-- [x] Push notifications for "needs you" and "finished" (2026-11-23): Web Push encrypted for the phone and signed with the hub's own key, no library; quiet while the owner is at the computer (the shell reports idle time and the lock); only known push services (docs/ARCHITECTURE.md, "Notifications on the phone")
+- [x] Push notifications for "needs you" and "finished" (2026-11-23): Web Push encrypted for the phone and signed with the hub's own key, no library; quiet while the owner is at the computer (the shell reports idle time and the lock); only known push services (ARCHITECTURE.md, "Notifications on the phone")
 - [x] Install as a home-screen app on Android: manifest, service worker, icons (2026-11-23)
-- [x] Independent code review of notifications, every finding fixed or kept on purpose (docs/PROOF-TEST.md, section 18 and "Review of phone notifications")
+- [x] Independent code review of notifications, every finding fixed or kept on purpose (PROOF-TEST.md, section 18 and "Review of phone notifications")
 - [x] Owner: turn notifications on from the phone, get the test notification, then lock the computer and get a real "needs you" (2026-11-23)
 - [x] Owner: add the page to the home screen, open it from there, and tap a notification to open its chat (2026-11-23)
-- [x] The phone's subscription ended 80 seconds after it was turned on (410 from Google's push service, 2026-11-23), and the page did not notice. The hub now keeps a note of an ended subscription, and the page subscribes again by itself when it opens or comes back to the front, or shows a coral notice when that needs a tap (docs/ARCHITECTURE.md, "Notifications that stop")
+- [x] The phone's subscription ended 80 seconds after it was turned on (410 from Google's push service, 2026-11-23), and the page did not notice. The hub now keeps a note of an ended subscription, and the page subscribes again by itself when it opens or comes back to the front, or shows a coral notice when that needs a tap (ARCHITECTURE.md, "Notifications that stop")
 - [x] Owner: turn notifications on again from the home-screen app, and check after a while that `npm run devices` still shows "notifications on" (2026-11-23: the subscription made from the home-screen app at 12:38 still took a test at 15:21, with no 410 in between, which points to the home-screen install as the cause of the 410)
 
 ## Phase 5: hub at boot

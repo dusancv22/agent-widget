@@ -261,7 +261,7 @@ describe('parseInline', () => {
   });
 
   it('keeps the backslashes of Windows paths, and still reads escapes', () => {
-    const paths = ['C:\\Users\\Dusan\\.claude\\settings.json', 'node_modules\\.bin\\vite', '..\\.env', '.\\_x', '\\\\server\\share\\_private', 'src\\__tests__\\foo.ts', 'project\\.claude', 'G:\\My Drive\\_old\\', 'C:\\a\\_x\\*.jsonl', 'src\\**\\*.ts', '%APPDATA%\\.x', 'src\\pages\\[slug].astro', '\\d+\\.\\d+'];
+    const paths = ['C:\\Users\\Alex\\.claude\\settings.json', 'node_modules\\.bin\\vite', '..\\.env', '.\\_x', '\\\\server\\share\\_private', 'src\\__tests__\\foo.ts', 'project\\.claude', 'G:\\My Drive\\_old\\', 'C:\\a\\_x\\*.jsonl', 'src\\**\\*.ts', '%APPDATA%\\.x', 'src\\pages\\[slug].astro', '\\d+\\.\\d+'];
     for (const path of paths) {
       expect(seen(path).trim(), path).toBe(path);
       expect(seen(`**${path.replace(/\\$/, '')}** is here`).trim(), path).toContain(path.replace(/\\$/, ''));

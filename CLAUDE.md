@@ -19,7 +19,7 @@ npm run typecheck   # both TypeScript projects, no output
 npm run widget      # start the widget (it starts the hub)
 npm run hub:status  # is the hub running, how many events has it received
 npm run hub:stop    # stop the hub (a running widget restarts it within 15 s)
-npm run demo        # add four made-up agents; `npm run demo -- clear` removes them
+npm run demo        # add five made-up agents; `npm run demo -- clear` removes them
 npm run shortcut    # desktop shortcut with the app icon (`-- --start-menu` adds a Start menu one)
 npm run icons       # render assets/icon.ico and the tray images from the two SVGs in assets/
 npm run phone       # a live, clickable phone-sized window of the page (needs a running hub)
@@ -61,7 +61,7 @@ To see the page as a phone shows it: `node scripts/phone-preview.mjs out.png [qu
 - Do not type the byte-order-mark character, or its escape sequence, into source or commands. It gets converted into the invisible character. Use `String.fromCharCode(0xfeff)` or compare char codes, as the hook installer does. The same happens to other Unicode escapes (backslash, u, four hex digits) written through the editing tools: the line and paragraph separators in a regular expression once broke the build. Use Unicode classes such as `\p{Cf}`, `\p{Zl}` and `\p{Zp}`, or `String.fromCharCode`.
 - To test the widget without a person: `scripts/screenshot.mjs` for looks, and real mouse input through the Windows API for behaviour (find the window titled "Agent Widget", then `SetCursorPos` and `mouse_event`). Both were used for the checks in `docs/PROOF-TEST.md`.
 - Codex's session-file format is not a published contract. Keep the reducer tolerant of missing fields.
-- `cloudflared` without `--config` reads `~/.cloudflared/config.yml`, which on the owner's computer belongs to the website's `wspaytest` tunnel. A `tunnel route dns` without `--config` once attached `agents.howtorhino.com` to that tunnel. For the widget's tunnel, always pass `--config C:\Users\Dusan\.cloudflared\agent-widget.yml`, as `src/hub/remote/tunnel.ts` does. Never change `config.yml` or the `wspaytest` tunnel.
+- `cloudflared` without `--config` reads the default `~/.cloudflared/config.yml`, which may belong to a second tunnel on the same machine. A `tunnel route dns` without `--config` once attached the widget's hostname to that other tunnel. For the widget's tunnel, always pass `--config` with its own file (for example `~/.cloudflared/agent-widget.yml`), as `src/hub/remote/tunnel.ts` does. Never change the default file or another tunnel.
 - Windows PowerShell 5.1 swallows the `--` in `npm run <script> -- --flag`, so the flags never reach the script. Call `node dist/hub/cli.js …` directly, or use Bash.
 
 ## Conventions
@@ -69,5 +69,5 @@ To see the page as a phone shows it: `node scripts/phone-preview.mjs out.png [qu
 - TypeScript strict mode. The Node side compiles to CommonJS, the UI is an ES module bundle.
 - Pure functions for anything that decides meaning (the reducers, the describer, the installer's merge functions), with the clock passed in.
 - Docstrings on exported functions and types, and comments where the reason is not obvious.
-- Keep [TASKS.md](TASKS.md) and [PLANNING.md](PLANNING.md) current when a phase moves.
-- Media files (`*.mp4` and similar) are never committed. The reference video stays local.
+- Keep [docs/TASKS.md](docs/TASKS.md) and [docs/PLANNING.md](docs/PLANNING.md) current when a phase moves.
+- Videos (`*.mp4` and similar) and other people's media are never committed. The reference video stays local. Our own screenshots and demo GIFs may go in `docs/images/`, and may only show invented data.
