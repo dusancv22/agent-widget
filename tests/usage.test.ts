@@ -252,6 +252,21 @@ describe('the usage monitor', () => {
     expect(state.usage[0]).toMatchObject({ provider: 'claude', limits: [{ kind: 'weekly_all', percent: 27 }] });
     await server.close();
   });
+
+  it('tells the tray whether plan usage is on, so it can grey out "Show plan usage"', async () => {
+    const token = 'u'.repeat(48);
+    const statsOf = async (usage?: UsageMonitor): Promise<{ planUsage?: unknown }> => {
+      const store = new SessionStore();
+      const uiDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-usage-ui-'));
+      const server = new HubServer({ config: { port: 0, token }, store, claude: new ClaudeSource(store, Date.now, dir), version: 'test', uiDir, log: () => undefined, onShutdown: () => undefined, usage });
+      await server.listen();
+      const stats = (await (await fetch(`http://127.0.0.1:${server.port()}/api/stats`, { headers: { 'x-agent-widget-token': token } })).json()) as { planUsage?: unknown };
+      await server.close();
+      return stats;
+    };
+    expect((await statsOf(monitor(answering(200).fetch))).planUsage).toBe(true);
+    expect((await statsOf(undefined)).planUsage).toBe(false);
+  });
 });
 
 describe('drawing a limit', () => {

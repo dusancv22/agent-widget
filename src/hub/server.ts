@@ -510,7 +510,9 @@ export class HubServer {
       return true;
     }
     if (method === 'GET' && pathname === '/api/stats') {
-      send(res, 200, { ...this.stats, screens: this.streams.size, sessions: this.options.store.visible().length });
+      // `planUsage`: whether AGENT_WIDGET_PLAN_USAGE turned plan usage on. The tray greys out its
+      // "Show plan usage" item without it, since there would be nothing to show.
+      send(res, 200, { ...this.stats, screens: this.streams.size, sessions: this.options.store.visible().length, planUsage: this.options.usage !== undefined });
       return true;
     }
     if (method === 'POST' && pathname === '/api/shutdown') {

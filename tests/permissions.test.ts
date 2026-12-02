@@ -281,9 +281,12 @@ describe('time limit', () => {
 
 describe('settings', () => {
   it('reads only known values and survives a damaged file', () => {
-    expect(parseSettings('{"answerPrompts":true,"x":1}')).toEqual({ answerPrompts: true });
-    expect(parseSettings('{"answerPrompts":"yes"}')).toEqual({ answerPrompts: false });
-    expect(parseSettings('{')).toEqual({ answerPrompts: false });
+    expect(parseSettings('{"answerPrompts":true,"x":1}')).toEqual({ answerPrompts: true, showUsage: true });
+    expect(parseSettings('{"answerPrompts":"yes"}')).toEqual({ answerPrompts: false, showUsage: true });
+    expect(parseSettings('{')).toEqual({ answerPrompts: false, showUsage: true });
+    expect(parseSettings('null')).toEqual({ answerPrompts: false, showUsage: true });
+    expect(parseSettings('{"showUsage":false}')).toEqual({ answerPrompts: false, showUsage: false });
+    expect(parseSettings('{"showUsage":0}')).toEqual({ answerPrompts: false, showUsage: true });
   });
 
   it('saves changes to disk and announces them', () => {
@@ -292,13 +295,25 @@ describe('settings', () => {
     const store = new SettingsStore(file);
     const seen: boolean[] = [];
     store.on('change', (s) => seen.push(s.answerPrompts));
-    expect(store.get()).toEqual({ answerPrompts: false });
+    expect(store.get()).toEqual({ answerPrompts: false, showUsage: true });
     store.update({ answerPrompts: true });
     store.update({ answerPrompts: true });
     store.update({ answerPrompts: 'no' });
     expect(seen).toEqual([true]);
-    expect(new SettingsStore(file).get()).toEqual({ answerPrompts: true });
+    expect(new SettingsStore(file).get()).toEqual({ answerPrompts: true, showUsage: true });
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('changes one setting without touching the other', () => {
+    const store = new SettingsStore();
+    const seen: string[] = [];
+    store.on('change', (s) => seen.push(`${s.answerPrompts}/${s.showUsage}`));
+    store.update({ answerPrompts: true });
+    store.update({ showUsage: false });
+    store.update({ showUsage: false });
+    store.update({ showUsage: 'yes', answerPrompts: null });
+    expect(store.get()).toEqual({ answerPrompts: true, showUsage: false });
+    expect(seen).toEqual(['true/true', 'true/false']);
   });
 
   it('can be read and changed over the API, and screens are told', async () => {
@@ -308,10 +323,12 @@ describe('settings', () => {
     await reader.read(); // snapshot
 
     const changed = await fetch(`${hub.base}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify({ answerPrompts: true }) });
-    expect(await changed.json()).toEqual({ answerPrompts: true });
+    expect(await changed.json()).toEqual({ answerPrompts: true, showUsage: true });
     const text = new TextDecoder().decode((await reader.read()).value);
-    expect(JSON.parse(text.replace(/^data: /, ''))).toEqual({ type: 'settings', settings: { answerPrompts: true } });
-    expect(await (await fetch(`${hub.base}/api/settings`, { headers: auth })).json()).toEqual({ answerPrompts: true });
+    expect(JSON.parse(text.replace(/^data: /, ''))).toEqual({ type: 'settings', settings: { answerPrompts: true, showUsage: true } });
+    expect(await (await fetch(`${hub.base}/api/settings`, { headers: auth })).json()).toEqual({ answerPrompts: true, showUsage: true });
+    const hidden = await fetch(`${hub.base}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify({ showUsage: false }) });
+    expect(await hidden.json()).toEqual({ answerPrompts: true, showUsage: false });
     expect((await fetch(`${hub.base}/api/settings`, { method: 'POST', headers: auth, body: '[1]' })).status).toBe(400);
     await reader.cancel();
     await stopHub(hub);

@@ -344,7 +344,8 @@ function Widget(): ReactElement {
           )}
         </div>
 
-        <UsageStrip usage={hub.usage} now={now} expanded={usageOn} onToggle={() => setUsageOn(!usageOn)} />
+        {/* Shown or hidden from the tray menu ("Show plan usage"). Folding it stays per screen. */}
+        {hub.settings.showUsage !== false && <UsageStrip usage={hub.usage} now={now} expanded={usageOn} onToggle={() => setUsageOn(!usageOn)} />}
 
         {inDesktop && (
           <div

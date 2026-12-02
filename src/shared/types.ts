@@ -108,6 +108,11 @@ export interface HubSettings {
    * answered from a screen. The prompt in the chat itself keeps working either way.
    */
   answerPrompts: boolean;
+  /**
+   * Show the plan usage strip. It only shows or hides the strip: whether the hub reads plan
+   * usage at all is decided by the `AGENT_WIDGET_PLAN_USAGE` environment variable, never by a screen.
+   */
+  showUsage: boolean;
 }
 
 /** One choice offered in a question. */

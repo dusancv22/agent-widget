@@ -47,7 +47,12 @@ async function main(): Promise<void> {
   const persister = new SessionPersister(store, sessionsPath(), log);
   const settings = new SettingsStore(settingsPath());
   const permissions = new PermissionDesk(store, settings, (id) => claude.hostOf(id), log);
-  settings.on('change', (next) => log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`));
+  let lastSettings = settings.get();
+  settings.on('change', (next) => {
+    if (next.answerPrompts !== lastSettings.answerPrompts) log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`);
+    if (next.showUsage !== lastSettings.showUsage) log(`the plan usage strip is now ${next.showUsage ? 'shown' : 'hidden'}`);
+    lastSettings = next;
+  });
   // Off unless the user turns it on (see planUsageEnabled). Without it, screens show no usage strip.
   const usage = planUsageEnabled(process.env) ? new UsageMonitor({ codexHome: codexHome(), log }) : undefined;
   const devices = new DeviceRegistry(devicesPath());

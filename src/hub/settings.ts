@@ -4,8 +4,25 @@ import path from 'node:path';
 import type { HubSettings } from '../shared/types';
 import { hubHome } from './config';
 
-/** Everything is off until the user turns it on. */
-export const DEFAULT_SETTINGS: HubSettings = { answerPrompts: false };
+/**
+ * Answering is off until the user turns it on. The usage strip is shown by default: it only
+ * has numbers when the user turned plan usage on with `AGENT_WIDGET_PLAN_USAGE`.
+ */
+export const DEFAULT_SETTINGS: HubSettings = { answerPrompts: false, showUsage: true };
+
+/** The settings' names. Every setting is a yes or no. */
+const KEYS = ['answerPrompts', 'showUsage'] as const satisfies readonly (keyof HubSettings)[];
+
+/** Takes each known setting from `data` when it is a boolean there, and from `base` otherwise. Pure. */
+function merge(base: HubSettings, data: unknown): HubSettings {
+  const next = { ...base };
+  if (typeof data !== 'object' || data === null) return next;
+  for (const key of KEYS) {
+    const value = (data as Record<string, unknown>)[key];
+    if (typeof value === 'boolean') next[key] = value;
+  }
+  return next;
+}
 
 export function settingsPath(): string {
   return path.join(hubHome(), 'settings.json');
@@ -14,9 +31,7 @@ export function settingsPath(): string {
 /** Reads settings text. Unknown keys and values of the wrong type are ignored. Never throws. */
 export function parseSettings(text: string): HubSettings {
   try {
-    const data: unknown = JSON.parse(text);
-    const answerPrompts = (data as { answerPrompts?: unknown } | null)?.answerPrompts;
-    return { answerPrompts: typeof answerPrompts === 'boolean' ? answerPrompts : DEFAULT_SETTINGS.answerPrompts };
+    return merge(DEFAULT_SETTINGS, JSON.parse(text));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -46,9 +61,8 @@ export class SettingsStore extends EventEmitter<{ change: [settings: HubSettings
 
   /** Changes some settings. Values of the wrong type are ignored. Returns the new settings. */
   update(patch: unknown): HubSettings {
-    const answerPrompts = (patch as { answerPrompts?: unknown } | null)?.answerPrompts;
-    const next: HubSettings = { answerPrompts: typeof answerPrompts === 'boolean' ? answerPrompts : this.current.answerPrompts };
-    if (next.answerPrompts === this.current.answerPrompts) return this.get();
+    const next = merge(this.current, patch);
+    if (KEYS.every((key) => next[key] === this.current[key])) return this.get();
     this.current = next;
     if (this.file) {
       const temp = `${this.file}.tmp-${process.pid}`;

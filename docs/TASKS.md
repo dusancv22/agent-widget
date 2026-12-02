@@ -127,7 +127,9 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 - [x] `cross-spawn` 7.1.2 and Vitest 4.1.12, so `npm audit` finds no known problems
 - [x] Chats started from the widget use `ANTHROPIC_API_KEY` when it is set, and otherwise the Claude Code login
 - [x] Plan usage is off by default, turned on with `AGENT_WIDGET_PLAN_USAGE=1`
-- [ ] Owner: set `AGENT_WIDGET_PLAN_USAGE=1` to keep plan usage in your own widget after the next restart
+- [x] Owner: set `AGENT_WIDGET_PLAN_USAGE=1` to keep plan usage in your own widget after the next restart (set as a Windows user variable, 2026-12-02)
+- [x] "Show plan usage" in the tray menu shows or hides the strip (hub setting `showUsage`, display only)
+- [ ] Owner: try the "Show plan usage" tray checkbox
 
 ## Phase 3: hub-run agents
 

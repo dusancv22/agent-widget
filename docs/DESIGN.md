@@ -191,7 +191,7 @@ A permission prompt is never formatted. What is allowed must be readable exactly
 
 ## Plan usage
 
-Shown only when the user turned plan usage on. A quiet strip at the bottom of the panel, on the sunken background, so it never competes with the agents. One line per limit: name, a thin bar, the share used in tabular figures, and when it starts over. Bars are neutral (`--ink-soft`). They turn coral (`--fail`) from 80%, or when the service calls it a warning, and at 100% the figure turns coral too. They never use marigold, mint or working blue. Old numbers get a short note on the provider's line instead of a different colour.
+Shown only when the user turned plan usage on, and hidden when they untick "Show plan usage" in the tray menu. A quiet strip at the bottom of the panel, on the sunken background, so it never competes with the agents. One line per limit: name, a thin bar, the share used in tabular figures, and when it starts over. Bars are neutral (`--ink-soft`). They turn coral (`--fail`) from 80%, or when the service calls it a warning, and at 100% the figure turns coral too. They never use marigold, mint or working blue. Old numbers get a short note on the provider's line instead of a different colour.
 
 ## Things to keep in mind when changing the UI
 

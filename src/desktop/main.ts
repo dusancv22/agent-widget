@@ -317,19 +317,33 @@ async function takeScreenshotIfAsked(): Promise<void> {
 
 /** Last known value of the hub's "answer prompts" setting, shown as a tray checkbox. */
 let answerPrompts: boolean | undefined;
+/** Last known value of the hub's "show usage" setting, shown as a tray checkbox. */
+let showUsage: boolean | undefined;
+/** Whether the hub reads plan usage at all (AGENT_WIDGET_PLAN_USAGE). Without it the usage item is greyed out. */
+let planUsage: boolean | undefined;
 
-/** Reads the hub's settings for the tray menu. Leaves the old value when the hub is not reachable. */
+/** Reads a JSON object from the hub, or undefined when the hub does not answer well. */
+async function hubJson(route: string): Promise<Record<string, unknown> | undefined> {
+  const response = await fetch(`${baseUrl}${route}`, { headers: { [TOKEN_HEADER]: config.token }, signal: AbortSignal.timeout(1500) });
+  if (!response.ok) return undefined;
+  const data: unknown = await response.json();
+  return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined;
+}
+
+/** Reads the hub's settings for the tray menu. Leaves the old values when the hub is not reachable. */
 async function refreshSettings(): Promise<void> {
   try {
-    const response = await fetch(`${baseUrl}/api/settings`, { headers: { [TOKEN_HEADER]: config.token }, signal: AbortSignal.timeout(1500) });
-    if (!response.ok) return;
-    const next = ((await response.json()) as { answerPrompts?: unknown }).answerPrompts;
-    if (typeof next === 'boolean' && next !== answerPrompts) {
-      answerPrompts = next;
-      refreshTrayMenu();
-    }
+    const [settings, stats] = await Promise.all([hubJson('/api/settings'), hubJson('/api/stats')]);
+    const next = {
+      answerPrompts: typeof settings?.answerPrompts === 'boolean' ? settings.answerPrompts : answerPrompts,
+      showUsage: typeof settings?.showUsage === 'boolean' ? settings.showUsage : showUsage,
+      planUsage: typeof stats?.planUsage === 'boolean' ? stats.planUsage : planUsage,
+    };
+    if (next.answerPrompts === answerPrompts && next.showUsage === showUsage && next.planUsage === planUsage) return;
+    ({ answerPrompts, showUsage, planUsage } = next);
+    refreshTrayMenu();
   } catch {
-    // The hub is restarting. The next check picks the setting up again.
+    // The hub is restarting. The next check picks the settings up again.
   }
 }
 
@@ -355,18 +369,21 @@ async function reportPresence(lockedNow?: boolean): Promise<void> {
   }
 }
 
-async function setAnswerPrompts(on: boolean): Promise<void> {
+/** Changes one of the hub's settings from a tray checkbox. */
+async function setSetting(patch: { answerPrompts: boolean } | { showUsage: boolean }): Promise<void> {
   try {
     await fetch(`${baseUrl}/api/settings`, {
       method: 'POST',
       headers: { [TOKEN_HEADER]: config.token, 'content-type': 'application/json' },
-      body: JSON.stringify({ answerPrompts: on }),
+      body: JSON.stringify(patch),
       signal: AbortSignal.timeout(1500),
     });
   } catch {
-    // Shown as it really is after the next refresh.
+    // Shown as it really is after the refresh below.
   }
   await refreshSettings();
+  // Rebuilt even when nothing changed, so a checkbox the hub refused does not stay ticked.
+  refreshTrayMenu();
 }
 
 function refreshTrayMenu(): void {
@@ -381,7 +398,16 @@ function refreshTrayMenu(): void {
         type: 'checkbox',
         checked: answerPrompts === true,
         enabled: answerPrompts !== undefined,
-        click: (item) => void setAnswerPrompts(item.checked),
+        click: (item) => void setSetting({ answerPrompts: item.checked }),
+      },
+      {
+        // Only shows or hides the strip. Whether usage is read at all is AGENT_WIDGET_PLAN_USAGE's
+        // decision (CLAUDE.md rule 8), so without it the item is greyed out and says why.
+        label: planUsage === false ? 'Show plan usage (set AGENT_WIDGET_PLAN_USAGE=1 to turn it on)' : 'Show plan usage',
+        type: 'checkbox',
+        checked: planUsage === true && showUsage !== false,
+        enabled: planUsage === true && showUsage !== undefined,
+        click: (item) => void setSetting({ showUsage: item.checked }),
       },
       {
         label: 'Move back to the top-right corner',
