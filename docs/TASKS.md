@@ -121,6 +121,14 @@ Which model an agent runs on and with what reasoning effort, such as "Opus 5.5 Â
 - [x] Owner: the handle works on the second monitor too (2026-12-01)
 - [x] Owner: real chats read fine at the new width (2026-12-01)
 
+## Public release (2026-12-02)
+
+- [x] README for visitors, screenshots, a demo GIF, guides for everyday use and the phone, MIT license (branch `public-release`)
+- [x] `cross-spawn` 7.1.2 and Vitest 4.1.12, so `npm audit` finds no known problems
+- [x] Chats started from the widget use `ANTHROPIC_API_KEY` when it is set, and otherwise the Claude Code login
+- [x] Plan usage is off by default, turned on with `AGENT_WIDGET_PLAN_USAGE=1`
+- [ ] Owner: set `AGENT_WIDGET_PLAN_USAGE=1` to keep plan usage in your own widget after the next restart
+
 ## Phase 3: hub-run agents
 
 Agreed split (2026-11-22): existing VS Code chats are continued from the phone with Claude Code's Remote Control in the Claude app; Agent Widget starts new chats in existing projects itself.

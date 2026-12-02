@@ -354,6 +354,12 @@ The owner's widget was then restarted on the final build. Windows reported its w
 
 **Messages.** A message like the one in the owner's screenshot (headings, addresses, a Windows path, a table) and one with nested lists, code, a quote and tasks were photographed in the widget at 344 and 640 px and on a phone-sized page, and the list with a waiting prompt and a question at 800 px. Nothing was wider than its panel. A click on a link asked the shell to open exactly that address, with a stand-in for the browser. Of eight unsafe or malformed values sent straight to the shell, none was opened. The cases from the code review were photographed too, after the fixes. `tests/markdown.test.ts` (32 tests) covers the reader and what it draws. A larger search outside the repository, with four random seeds, found no lost word in 1.2 million random messages (apart from a code block's language name, which is hidden on purpose; a link's address counted as kept, since it is shown beside the link or in its tooltip). The slowest of 100,000 strange messages of 8000 characters took 43 ms to read. Every word and path in the project's own documents was shown as written. This was run on the final code.
 
+## 20. API key for chats, and plan usage off by default (2026-12-02)
+
+**API key.** A chat was started through the Agent SDK exactly as the runner prepares it, with a made-up `ANTHROPIC_API_KEY` and without the user's settings, so the widget's hooks did not report it. `chatEnvironment` passed the key on and left no `CLAUDE_` variables. Claude Code reported `apiKeySource=ANTHROPIC_API_KEY` and warned that the key takes precedence over the claude.ai login. It asked for no approval, and the turn ended with "Invalid API key". So a set key is used, and Claude Code does not fall back to the login. Without a key, chats use the Claude Code login as before (section 17). `tests/agents.test.ts` covers which variables are passed on, including an empty key, which counts as not set.
+
+**Plan usage.** A test hub with made-up usage files and no login: without `AGENT_WIDGET_PLAN_USAGE`, and with it set to `0`, the state had no usage and the log said "plan usage is off". With `1` it had the made-up Claude numbers and the log said "plan usage is on". `tests/usage.test.ts` covers which values turn it on.
+
 ## Not yet proven
 
 | Item | Why it matters | How to check |

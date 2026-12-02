@@ -23,9 +23,9 @@ Agent Widget puts them all in one small panel that stays on top of your other wi
 - **Answer without switching windows.** Allow or deny a request, or answer a question, right in the panel. This is off until you turn it on, and the prompt in VS Code keeps working too.
 - **Go straight to the right chat.** One click brings a Claude Code chat's VS Code tab to the front.
 - **See what an agent did.** Open an agent to see its plan, recent steps and last command. For Claude Code, you can also read its latest messages with headings, lists, tables and code.
-- **Watch your plan limits.** See how much of your Claude and Codex limits you have used and, when it is known, when they reset.
+- **Watch your plan limits, if you choose to.** This is off until you turn it on. It shows how much of your Claude and Codex limits you have used and, when it is known, when they reset. Read [how it works](#optional-settings) before turning it on.
 - **Check in from your phone.** An optional phone page has its own login, pairing and notifications. You set up the connection yourself with Cloudflare.
-- **Start new Claude Code chats.** Choose one of your projects on the computer or phone. These chats use Claude Code's normal permission mode, never one that skips prompts. Claude Code can still run what it treats as safe, or what your settings allow, without asking.
+- **Start new Claude Code chats.** Choose one of your projects on the computer or phone. These chats use Claude Code's normal permission mode, never one that skips prompts. Claude Code can still run what it treats as safe, or what your settings allow, without asking. They use your API key if one is set, and otherwise your Claude Code login ([details](#optional-settings)).
 
 ### What it tracks
 
@@ -42,7 +42,7 @@ Agent Widget puts them all in one small panel that stays on top of your other wi
 
 <p align="center"><img src="docs/images/answer-prompts.png" alt="A permission request with Allow and Deny buttons, a question with three answers, a finished agent, and Claude and Codex usage bars" width="420"></p>
 
-*Answer requests and questions in the panel. Your plan usage is shown below.*
+*Answer requests and questions in the panel. Below them is plan usage, which you can turn on.*
 
 <img src="docs/images/agent-details.png" alt="One agent's plan, with two of five tasks done, and its latest steps" width="100%">
 
@@ -84,11 +84,11 @@ Agents can run commands on your computer, so this project limits what can reach 
 - **The hub is local only.** It listens on `127.0.0.1` and uses a random secret token. Hooks and desktop screens must present it.
 - **Phone access is off until you set it up.** Every request must use the right address, pass a verified Cloudflare login and come from an email address you listed. Reading or changing agent data also requires a paired phone.
 - **Phones can do only a short list of things.** They can allow a supported request only when they show all of it, and never for certain sensitive targets. They can turn answering off, but not on.
-- **The Claude login token is only read.** Plan usage reads the token Claude Code stored on your computer and sends it only to Anthropic's usage address, which is not a published API. The hub never refreshes, logs or stores the token. There is no setting to turn plan usage off.
+- **Plan usage is off until you turn it on.** When it is on, the hub reads your Claude Code login token but never refreshes, logs or stores it, and sends it only to Anthropic's usage address ([details](#optional-settings)).
 - **Your Claude Code settings are backed up before every change.** The hook installer changes only its own entries, refuses invalid JSON, and replaces the file in one step.
 - **Messages cannot run code in the panel.** HTML is shown as text, and pictures in messages are never loaded. Only `http` and `https` links can be opened.
 
-Chats started from Agent Widget use the Claude Code login on your computer. They do not use an `ANTHROPIC_API_KEY` set in the environment. Before using them, check that this fits Anthropic's current [authentication rules](https://code.claude.com/docs/en/legal-and-compliance). The full security model is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#security-model).
+The full security model is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#security-model).
 
 ## Tech stack
 
@@ -142,7 +142,24 @@ npm run hooks:install
 
 This backs up `%USERPROFILE%\.claude\settings.json`, then adds eleven entries to it. To remove them, run `npm run hooks:uninstall`. Codex needs no hooks.
 
-There is nothing to configure, and no `.env` file. To close the panel, right-click its tray icon. From there you can keep tracking in the background or stop everything. For everyday use, optional settings and troubleshooting, see [docs/USAGE.md](docs/USAGE.md). To connect a phone, see [docs/PHONE-SETUP.md](docs/PHONE-SETUP.md).
+To close the panel, right-click its tray icon. From there you can keep tracking in the background or stop everything. For everyday use and troubleshooting, see [docs/USAGE.md](docs/USAGE.md). To connect a phone, see [docs/PHONE-SETUP.md](docs/PHONE-SETUP.md).
+
+### Optional settings
+
+Agent Widget has no configuration file and no `.env` file. Two environment variables change what it does:
+
+- **`ANTHROPIC_API_KEY`: which account chats use.** Chats started from Agent Widget use this API key if it is set. Claude Code puts the key ahead of its own login, and API use on the key is billed to the key's Claude Console account. Anthropic asks tools built on the Agent SDK to sign in this way. If no key is set, these chats use the Claude Code login on your computer, the same one as your other Claude Code chats. Anthropic's [authentication rules](https://code.claude.com/docs/en/legal-and-compliance) say that third-party products should not offer Claude.ai login, so check that this use fits them.
+- **`AGENT_WIDGET_PLAN_USAGE=1`: turns plan usage on.** For Claude, this reads the login token that Claude Code stores on your computer, and calls an unpublished Anthropic address every 3 minutes. Claude Code's own `/usage` uses the same address. This is unofficial and may stop working at any time. It may also not fit Anthropic's [authentication rules](https://code.claude.com/docs/en/legal-and-compliance), so read them before turning it on. If that address cannot be used, it uses the Claude app's own usage record, if it finds one. Codex numbers come from Codex's own session files.
+
+The panel starts the hub, and the hub reads these variables when it starts. If Agent Widget is already running, right-click its tray icon and choose **Quit widget and stop tracking**. Then start it from PowerShell, in the project folder, with the variables you want:
+
+```powershell
+$env:ANTHROPIC_API_KEY = '<your API key>'
+$env:AGENT_WIDGET_PLAN_USAGE = '1'
+npm run widget
+```
+
+Agent Widget keeps them until it stops, and needs them again the next time it starts. If you set them as Windows user environment variables instead, every program you start can see them, including Claude Code itself in a terminal or VS Code. Claude Code's documentation says it asks once whether to use a key it finds, and if you agree, it uses the key instead of your login.
 
 ## Tests
 
@@ -151,7 +168,7 @@ npm test
 npm run typecheck
 ```
 
-On 2 December 2026, `npm test` ran 347 tests in 18 files, and all passed. They cover agent status, the hook installer, the hub, permission requests and questions, phone access, notifications, plan usage, and how messages are shown. Apart from message formatting, the React components and the Electron window have no automated tests. They were checked with screenshots, real and simulated mouse input, and by hand.
+On 2 December 2026, `npm test` ran 349 tests in 18 files, and all passed. They cover agent status, the hook installer, the hub, permission requests and questions, phone access, notifications, plan usage, and how messages are shown. Apart from message formatting, the React components and the Electron window have no automated tests. They were checked with screenshots, real and simulated mouse input, and by hand.
 
 ## Project structure
 

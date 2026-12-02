@@ -31,6 +31,8 @@ Requirements, in the owner's words and order:
 | A finished agent stays marked **until it is looked at** (its row or its chat is opened from the widget), then drops back into the list. | With many chats open, most are finished at any moment. If all of them stayed highlighted, a newly finished one would not stand out. |
 | Moving and resizing are **done by hand** in the page and the shell. | The window never takes keyboard focus, and in such a window the standard drag region does nothing. Tested. |
 | The window is **always as wide as the widest panel**, and its shape says which part counts. | Moving the window's left edge made the panel shake, or flash at the start and end of a drag (the owner saw it; 3 of 420 recorded frames). With the shape, 0 of 540. |
+| **Plan usage is off by default**, turned on with `AGENT_WIDGET_PLAN_USAGE`. | It reads Claude Code's stored login token and asks an unpublished Anthropic endpoint, which Anthropic's rules may not allow for other tools and which may stop working. Users should choose it knowingly. |
+| Chats the hub starts use **`ANTHROPIC_API_KEY` when it is set**, and otherwise the Claude Code login. | Anthropic asks tools built on the Agent SDK to use API keys. |
 | Agents' messages are formatted by **our own Markdown reader**, not a library. | The same page can approve commands, also from a phone. The usual libraries bring dozens of packages into it. |
 
 ## Commands from the phone

@@ -320,7 +320,8 @@ describe('chats the hub runs itself', () => {
     const q = queries[0]!;
     expect(q.options).toMatchObject({ cwd: project.path, permissionMode: 'default', sessionId: id, model: 'haiku', settingSources: ['user', 'project', 'local'] });
     expect(q.options.resume).toBeUndefined();
-    expect(q.options.env).toEqual({ PATH: 'x' });
+    // The API key is passed on, so the chat uses it instead of the Claude Code login.
+    expect(q.options.env).toEqual({ PATH: 'x', ANTHROPIC_API_KEY: 'k' });
     await waitFor(() => q.inputs.length === 1);
     expect(q.inputs[0]!.message.content).toEqual([
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } },
@@ -453,6 +454,16 @@ describe('chats the hub runs itself', () => {
   it('builds the SDK message and environment', () => {
     expect(userMessage('hi', [])).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'hi' }] }, parent_tool_use_id: null });
     expect(chatEnvironment({ Path: 'p', CLAUDE_CODE_SSE_PORT: '1', claude_pid: '2', ANTHROPIC_AUTH_TOKEN: 't', HOME: 'h' })).toEqual({ Path: 'p', HOME: 'h' });
+  });
+
+  it('passes an API key on when one is set, and otherwise leaves the chat to the Claude Code login', () => {
+    expect(chatEnvironment({ Path: 'p', ANTHROPIC_API_KEY: 'sk-ant-api-test' })).toEqual({ Path: 'p', ANTHROPIC_API_KEY: 'sk-ant-api-test' });
+    expect(chatEnvironment({ Path: 'p', Anthropic_Api_Key: 'k' })).toEqual({ Path: 'p', Anthropic_Api_Key: 'k' });
+    // Not set, or set to nothing: no key, so Claude Code uses its own login.
+    for (const empty of ['', '   ']) expect(chatEnvironment({ Path: 'p', ANTHROPIC_API_KEY: empty })).toEqual({ Path: 'p' });
+    expect(chatEnvironment({ Path: 'p' })).toEqual({ Path: 'p' });
+    // A token for another service is still removed.
+    expect(chatEnvironment({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 't' })).toEqual({ ANTHROPIC_API_KEY: 'k' });
   });
 });
 

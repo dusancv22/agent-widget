@@ -7,7 +7,7 @@ import { HubServer } from '../src/hub/server';
 import { SessionStore } from '../src/hub/store';
 import { CLAUDE_USAGE_URL, UsageRequestError, fetchClaudeUsage, parseClaudeAppUsage, parseClaudeLogin, parseClaudeUsage } from '../src/hub/usage/claude';
 import { CodexUsageReader, latestInText, parseCodexRateLimits } from '../src/hub/usage/codex';
-import { UsageMonitor } from '../src/hub/usage/monitor';
+import { UsageMonitor, planUsageEnabled } from '../src/hub/usage/monitor';
 import type { HubState, ProviderUsage } from '../src/shared/types';
 import { freshness, limitView, resetText } from '../src/ui/usage';
 
@@ -153,6 +153,16 @@ describe('Codex usage', () => {
     expect(reader.read()?.limits[0]?.percent).toBe(50);
     expect(new CodexUsageReader(path.join(home, 'missing')).read()).toBeUndefined();
     fs.rmSync(home, { recursive: true, force: true });
+  });
+});
+
+describe('turning plan usage on', () => {
+  it('is off unless AGENT_WIDGET_PLAN_USAGE is set to a clear yes', () => {
+    expect(planUsageEnabled({})).toBe(false);
+    for (const value of ['', '0', 'false', 'off', 'no', 'maybe', '11']) expect(planUsageEnabled({ AGENT_WIDGET_PLAN_USAGE: value }), value).toBe(false);
+    for (const value of ['1', 'true', 'TRUE', 'on', 'Yes', ' 1 ']) expect(planUsageEnabled({ AGENT_WIDGET_PLAN_USAGE: value }), value).toBe(true);
+    // Other variables do not count, whatever they say.
+    expect(planUsageEnabled({ PLAN_USAGE: '1', AGENT_WIDGET_USAGE: '1' })).toBe(false);
   });
 });
 

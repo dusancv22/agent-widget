@@ -9,6 +9,17 @@ export const CLAUDE_EVERY_MS = 3 * 60 * 1000;
 export const CODEX_EVERY_MS = 60 * 1000;
 /** Polls skipped after the endpoint answered "too many requests". */
 const SKIP_AFTER_429 = 4;
+/** The environment variable that turns plan usage on. */
+export const PLAN_USAGE_ENV = 'AGENT_WIDGET_PLAN_USAGE';
+
+/**
+ * Whether the user turned plan usage on: `AGENT_WIDGET_PLAN_USAGE` set to 1, true, on or yes.
+ * Off otherwise, because it reads Claude Code's stored login token and sends it to an
+ * unpublished Anthropic address, which the user should choose knowingly. Pure.
+ */
+export function planUsageEnabled(env: NodeJS.ProcessEnv): boolean {
+  return /^(1|true|on|yes)$/i.test((env[PLAN_USAGE_ENV] ?? '').trim());
+}
 
 export interface UsageMonitorOptions {
   codexHome: string;

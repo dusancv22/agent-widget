@@ -9,7 +9,7 @@ import { deriveActivity, setStatus } from './session';
 import { HubServer } from './server';
 import { SettingsStore, settingsPath } from './settings';
 import { SessionStore } from './store';
-import { UsageMonitor } from './usage/monitor';
+import { PLAN_USAGE_ENV, UsageMonitor, planUsageEnabled } from './usage/monitor';
 import { AccessVerifier } from './remote/access';
 import { devicesPath, loadRemoteSettings, pushPath, remoteLogPath, remoteSettingsPath, tunnelPidPath } from './remote/config';
 import { TunnelRunner, findCloudflared } from './remote/tunnel';
@@ -48,7 +48,8 @@ async function main(): Promise<void> {
   const settings = new SettingsStore(settingsPath());
   const permissions = new PermissionDesk(store, settings, (id) => claude.hostOf(id), log);
   settings.on('change', (next) => log(`answering prompts from screens is now ${next.answerPrompts ? 'on' : 'off'}`));
-  const usage = new UsageMonitor({ codexHome: codexHome(), log });
+  // Off unless the user turns it on (see planUsageEnabled). Without it, screens show no usage strip.
+  const usage = planUsageEnabled(process.env) ? new UsageMonitor({ codexHome: codexHome(), log }) : undefined;
   const devices = new DeviceRegistry(devicesPath());
   const push = new PushDesk({ file: pushPath(), store, devices, log });
   const runner = new AgentRunner({ store, desk: permissions, log });
@@ -67,7 +68,7 @@ async function main(): Promise<void> {
     permissions.dispose();
     runner.dispose();
     push.dispose();
-    usage.dispose();
+    usage?.dispose();
     tunnel?.stop();
     void door?.close();
     persister.flush();
@@ -126,7 +127,8 @@ async function main(): Promise<void> {
   const codexFound = codex.start();
   persister.start();
   persister.flush();
-  usage.start();
+  if (usage) usage.start();
+  log(usage ? 'plan usage is on' : `plan usage is off (set ${PLAN_USAGE_ENV}=1 to turn it on)`);
 
   // The phone door opens only when remote.json says so and every value in it is valid.
   const remote = loadRemoteSettings();

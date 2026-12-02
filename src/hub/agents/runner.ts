@@ -31,11 +31,16 @@ const STDERR_LINES = 8;
 /**
  * Inherited variables that would make the chat's Claude Code believe it runs inside another
  * Claude Code session or the VS Code extension (a hub started from such a session carries its
- * `CLAUDE_*` markers), or bill an API key instead of the user's Claude login. Removed from
- * its environment, except the settings a user sets on purpose (KEPT_ENV).
+ * `CLAUDE_*` markers), or send its requests through another service (`ANTHROPIC_AUTH_TOKEN`).
+ * Removed from its environment, except the settings a user sets on purpose (KEPT_ENV).
+ *
+ * `ANTHROPIC_API_KEY` is passed on when it is set: the chat then uses that key, billed to its
+ * account, which is what Anthropic asks of tools built on the Agent SDK. Without it, the chat
+ * uses the Claude Code login on this computer. An empty one counts as not set.
  */
-const DROPPED_ENV = /^(CLAUDE_.*|CLAUDECODE|ELECTRON_RUN_AS_NODE|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/i;
+const DROPPED_ENV = /^(CLAUDE_.*|CLAUDECODE|ELECTRON_RUN_AS_NODE|ANTHROPIC_AUTH_TOKEN)$/i;
 const KEPT_ENV = /^CLAUDE_CODE_(GIT_BASH_PATH|USE_BEDROCK|USE_VERTEX|USE_FOUNDRY|SKIP_BEDROCK_AUTH|SKIP_VERTEX_AUTH|MAX_OUTPUT_TOKENS|DISABLE_NONESSENTIAL_TRAFFIC|SHELL|SHELL_PREFIX)$/i;
+const API_KEY = /^ANTHROPIC_API_KEY$/i;
 
 /** The parts of the Agent SDK the runner uses. The SDK is an ES module, loaded on first use. */
 export interface SdkModule {
@@ -58,10 +63,14 @@ export function loadAgentSdk(): Promise<SdkModule> {
   return import('@anthropic-ai/claude-agent-sdk') as unknown as Promise<SdkModule>;
 }
 
-/** The environment for a chat's Claude Code: the hub's own, without the variables in DROPPED_ENV. Pure. */
+/** The environment for a chat's Claude Code: the hub's own, without the variables in DROPPED_ENV and without an empty API key. Pure. */
 export function chatEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
   const clean: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) if (value !== undefined && (!DROPPED_ENV.test(key) || KEPT_ENV.test(key))) clean[key] = value;
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined || (DROPPED_ENV.test(key) && !KEPT_ENV.test(key))) continue;
+    if (API_KEY.test(key) && value.trim() === '') continue;
+    clean[key] = value;
+  }
   return clean;
 }
 

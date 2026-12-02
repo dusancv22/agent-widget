@@ -8,7 +8,7 @@ Everyday use, commands, files and troubleshooting. To install it, see the [READM
   - A permission prompt shows **Allow** and **Deny**.
   - A question shows every question Claude asked, with its options. With one question and a single choice, clicking an option sends it. Otherwise pick an answer for each question, then click **Send answers**. **Type your own answer** opens a text box: the widget takes keyboard focus only while you type there, and gives it back when you send, press Escape or click elsewhere.
   - Plan approvals and terminal sessions are still answered in the chat.
-- **Plan usage:** the strip at the bottom shows how much of your Claude and Codex plan limits is used, and when each one starts over. A bar turns coral close to the limit. Claude's numbers are the ones `/usage` shows, read every 3 minutes with the login Claude Code stored on this computer. The token is only sent to Anthropic's usage address, which is not a published API, and is never logged or stored. There is no setting to turn this off. When that is not possible, the Claude app's own record is used. Codex's numbers come from its session files and are as of your last Codex task. The small arrow in its corner folds it into one line with each provider's fullest limit. Click that line to open it again.
+- **Plan usage:** off until you turn it on (see [Optional settings](../README.md#optional-settings) in the README). The strip at the bottom then shows how much of your Claude and Codex plan limits is used, and when each one starts over. A bar turns coral close to the limit. Claude's numbers are the ones `/usage` shows, read every 3 minutes with the login token Claude Code stored on this computer, from an unpublished Anthropic address that may stop working. The token is only sent to that address, and is never logged or stored. When that is not possible, the Claude app's own record is used. Codex's numbers come from its session files and are as of your last Codex task. The small arrow in its corner folds it into one line with each provider's fullest limit. Click that line to open it again.
 - **Open a chat:** the arrow on a row brings that VS Code chat tab to the front.
 - **See details:** click a row. The back arrow returns to the list. Claude's messages are formatted as in Claude Code: headings, lists, tables, code and links. A web link opens in your browser. Your own messages are shown exactly as you typed them.
 - **Acknowledge a finished agent:** clicking its row or its arrow counts as having seen the result. It then drops back to its normal place in the list.
@@ -40,7 +40,7 @@ Order in the list: blocked agents first (longest wait at the top), then newly fi
 
 The **+** in the header opens **New chat**. Pick one of your projects (the ones Claude Code has worked in, most recent first, plus the other repositories next to them; the ones Claude Code has never opened are marked, and can only be started from the computer), optionally a model, write what Claude should do, attach pictures if they help, and press **Start chat**. It works the same on the phone.
 
-- The chat runs on your computer, in that project's folder, with the Claude Code login on this computer (`ANTHROPIC_API_KEY` in the environment is not passed on), your settings and the project's CLAUDE.md, like a chat in VS Code. It shows up in the list as "<project> in Agent Widget".
+- The chat runs on your computer, in that project's folder, with your `ANTHROPIC_API_KEY` if it is set when Agent Widget starts, and otherwise with the Claude Code login on this computer (see [Optional settings](../README.md#optional-settings)), your settings and the project's CLAUDE.md, like a chat in VS Code. It shows up in the list as "<project> in Agent Widget".
 - It runs in Claude Code's normal permission mode, and never in a mode that skips prompts. Claude Code can still run what it treats as safe (such as `echo`), or what your own settings allow, without asking. Its permission prompts and questions appear on its row, on the computer and on the phone, with the same rules as other chats. A prompt for an edit shows the whole change, so it can be allowed from the phone when it fits on the screen.
 - Its details show the chat's messages and a box to reply, with pictures and a **Stop** button while it works. On a computer, Enter sends and Shift+Enter starts a new line. Pictures can also be pasted or dropped onto the box, and are shrunk before sending.
 - **Close chat** stops it and removes it from the list. A chat left alone for 30 minutes pauses its process and picks up where it was with the next message, also after a restart.
@@ -77,10 +77,12 @@ In Windows PowerShell 5.1, `npm run <script> -- --option` loses the `--`, so opt
 
 ## Optional environment variables
 
-The app needs no configuration file and does not read a `.env` file. These variables are optional, and most are for testing.
+The app needs no configuration file and does not read a `.env` file. These variables are optional. The first two change what the app does. Most of the others are for testing. The hub reads them when it starts.
 
 | Variable | What it does |
 |---|---|
+| `ANTHROPIC_API_KEY` | Chats started from Agent Widget use this API key instead of the Claude Code login. See [Optional settings](../README.md#optional-settings) |
+| `AGENT_WIDGET_PLAN_USAGE` | Set to `1` to turn plan usage on. See [Optional settings](../README.md#optional-settings) |
 | `AGENT_WIDGET_HOME` | Keeps the hub's files in another folder |
 | `AGENT_WIDGET_PORT` | Uses another port. Hooks already installed keep the old one until they are installed again |
 | `AGENT_WIDGET_CLAUDE_SETTINGS` | Makes the hook commands work on another settings file, for example a copy |
@@ -102,7 +104,7 @@ The app needs no configuration file and does not read a `.env` file. These varia
 | `%USERPROFILE%\.agent-widget\push.json` | The hub's signing key for phone notifications and the phones that turned them on. The private key never leaves this file. |
 | `%USERPROFILE%\.claude\settings.json` | Claude Code's settings, where the hooks are installed |
 
-The hub listens on the local loopback address only. What leaves the computer is the plan usage request, the phone door's tunnel, and the notifications for phones that turned them on. Each is described under "Security model" in [ARCHITECTURE.md](ARCHITECTURE.md).
+The hub listens on the local loopback address only. What leaves the computer is the plan usage request (when you turn it on), the requests of chats started from Agent Widget, the phone door's tunnel, and the notifications for phones that turned them on. Each is described under "Security model" in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Troubleshooting
 
