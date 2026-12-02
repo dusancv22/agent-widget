@@ -6,6 +6,28 @@
  * Bahnschrift, the DIN-style face of technical drawings, which ships with Windows.
  */
 
+/*
+ * At small sizes Bahnschrift draws the section sign almost like a dollar sign (owner's report:
+ * a "§1" label read as "$1"). That one character comes from Cambria, which ships with Windows and
+ * has the classic looped shape, slightly enlarged. Without Cambria, Georgia; without either (a
+ * phone), the next font in --font.
+ */
+@font-face {
+  font-family: 'Section sign';
+  src: local('Cambria'), local('Georgia');
+  unicode-range: U+00A7;
+  size-adjust: 115%;
+  font-weight: 100 500;
+}
+
+@font-face {
+  font-family: 'Section sign';
+  src: local('Cambria Bold'), local('Cambria-Bold'), local('Georgia Bold'), local('Georgia-Bold');
+  unicode-range: U+00A7;
+  size-adjust: 115%;
+  font-weight: 600 900;
+}
+
 :root {
   --panel: #132640;
   --panel-raised: #1a3251;
@@ -21,7 +43,7 @@
   --ok: #86e3b5;
   --fail: #ff8f7e;
 
-  --font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Section sign', Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', system-ui, sans-serif;
   --mono: 'Cascadia Mono', Consolas, 'Roboto Mono', monospace;
 
   color-scheme: dark;
@@ -385,16 +407,22 @@ html:not(.in-desktop) .panel {
   font-weight: 600;
 }
 
+/*
+ * The box hugs the letters, from the top of the capitals to the baseline, so equal padding centres
+ * them. Bahnschrift's own line box leaves more room below the letters than above, which made the
+ * text sit high (owner's report). The label shares the question's baseline.
+ */
 .ask__topic {
   display: inline-block;
   margin-right: 6px;
-  padding: 0 5px;
+  padding: 3px 5px;
   border: 1px solid var(--signal);
   border-radius: 3px;
   color: var(--signal);
   font-size: 11px;
   font-weight: 400;
-  vertical-align: 1px;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
 }
 
 .ask__options {

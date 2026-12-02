@@ -75,7 +75,7 @@ None of them is close to marigold, mint or the working blue, so a project can ne
 
 The typeface is **Bahnschrift**, the DIN-style face used on technical drawings and signage. It ships with Windows 10 and 11, so no font file is bundled. It is slightly condensed for titles, which fits long chat names into a narrow panel.
 
-Fallbacks for other systems: DIN Alternate, Roboto Condensed, Segoe UI, then the system font. Shell commands and their output use a monospaced face, because they are real terminal text.
+Fallbacks for other systems: DIN Alternate, Roboto Condensed, Segoe UI, then the system font. One character is the exception: at small sizes Bahnschrift draws the section sign (§) almost like a dollar sign, so that sign alone comes from Cambria, slightly enlarged (Georgia if Cambria is missing). Shell commands and their output use a monospaced face, because they are real terminal text.
 
 | Role | Size | Weight |
 |---|---|---|
