@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  Agent Widget: how it works. Rendered to docs/images/architecture-light.png and -dark.png;
+  the render command and the icon credit are in docs/diagrams/README.md.
+  Icons: Lucide (https://lucide.dev), ISC license.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=800">
+<title>Agent Widget: how it works</title>
+<style>
+  :root {
+    --canvas: #f3f6fa; --group: #e7edf5; --group-line: #d3dde8; --card: #ffffff; --card-line: #d7e0ea;
+    --ink: #132640; --muted: #4d6380; --accent: #1f6fb8; --chip: #e2eefa; --on-accent: #ffffff;
+    --shadow: 0 1px 2px rgba(19, 38, 64, 0.06), 0 6px 16px rgba(19, 38, 64, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --canvas: #0d1c31; --group: rgba(233, 239, 246, 0.045); --group-line: rgba(233, 239, 246, 0.11); --card: #16304f;
+      --card-line: rgba(233, 239, 246, 0.14); --ink: #e9eff6; --muted: #a9bcd0; --accent: #7cc4ff; --chip: rgba(124, 196, 255, 0.15);
+      --on-accent: #0d1c31; --shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 800px; height: 692px; background: var(--canvas); font-family: Bahnschrift, 'Segoe UI', system-ui, sans-serif; color: var(--ink); position: relative; overflow: hidden; }
+  .group { position: absolute; border-radius: 22px; background: var(--group); border: 1px solid var(--group-line); }
+  .group span { position: absolute; left: 20px; top: 15px; font-size: 14px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .card { position: absolute; height: 80px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--card); border: 1px solid var(--card-line); border-radius: 15px; box-shadow: var(--shadow); }
+  .chip { flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--chip); color: var(--accent); display: grid; place-items: center; }
+  .chip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .text b { font-size: 16px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .text i { font-style: normal; font-size: 14px; line-height: 1.25; color: var(--muted); white-space: nowrap; }
+  .card--hub { border: 2px solid var(--accent); }
+  .card--hub .chip { background: var(--accent); color: var(--on-accent); }
+  svg.lines { position: absolute; inset: 0; }
+  svg.lines path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .pill, .step { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+  .pill { padding: 3px 10px 4px; border-radius: 999px; background: var(--card); border: 1.5px solid var(--accent); color: var(--accent); font-size: 14px; font-weight: 600; line-height: 1.2; }
+  .step { display: flex; align-items: center; gap: 7px; }
+  .step b { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+  .step--label { padding: 2px 10px 2px 2px; border-radius: 999px; background: var(--card); border: 1.5px solid var(--accent); }
+  .step--label span { color: var(--accent); font-size: 14px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="group" style="left:24px;top:24px;width:752px;height:476px"><span>Your PC</span></div>
+<div class="group" style="left:24px;top:524px;width:252px;height:144px"><span>Phone</span></div>
+<div class="group" style="left:294px;top:524px;width:482px;height:144px"><span>Cloudflare</span></div>
+<svg class="lines" width="800" height="692" viewBox="0 0 800 692" aria-hidden="true">
+  <defs><marker id="head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 L8 5 L1 9" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"/></marker></defs>
+  <path d="M150 152 V180 Q150 190 160 190 H362 Q372 190 372 200 V226" marker-end="url(#head)"/>
+  <path d="M650 152 V180 Q650 190 640 190 H438 Q428 190 428 200 V226" marker-end="url(#head)"/>
+  <path d="M372 310 V328 Q372 338 362 338 H160 Q150 338 150 348 V398" marker-start="url(#head)" marker-end="url(#head)"/>
+  <path d="M400 310 V398" marker-end="url(#head)"/>
+  <path d="M650 400 V348 Q650 338 640 338 H438 Q428 338 428 328 V310" marker-end="url(#head)"/>
+  <path d="M650 568 V482" marker-end="url(#head)"/>
+  <path d="M256 608 H312" marker-end="url(#head)"/>
+  <path d="M490 608 H542" marker-end="url(#head)"/>
+</svg>
+<div class="card" style="left:44px;top:72px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="m10 8-3 3 3 3"/><path d="m14 14 3-3-3-3"/></svg></span><span class="text"><b>Claude Code chats</b><i>VS Code, app, terminal</i></span></div>
+<div class="card" style="left:544px;top:72px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></svg></span><span class="text"><b>Codex</b><i>Desktop app, CLI, IDE</i></span></div>
+<div class="card card--hub" style="left:270px;top:228px;width:260px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg></span><span class="text"><b>Hub</b><i>Local HTTP, secret token</i></span></div>
+<div class="card" style="left:44px;top:400px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg></span><span class="text"><b>Desktop panel</b><i>Electron + React</i></span></div>
+<div class="card" style="left:294px;top:400px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></span><span class="text"><b>Chats it starts</b><i>In your projects</i></span></div>
+<div class="card" style="left:544px;top:400px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16"/><path d="M2 21h20"/><path d="M9 12h.01"/></svg></span><span class="text"><b>Phone door</b><i>Login check, pairing</i></span></div>
+<div class="card" style="left:44px;top:568px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg></span><span class="text"><b>Phone page</b><i>Pairing, notifications</i></span></div>
+<div class="card" style="left:314px;top:568px;width:176px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="text"><b>Access</b><i>Login</i></span></div>
+<div class="card" style="left:544px;top:568px;width:212px"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span><span class="text"><b>Tunnel</b><i>No open ports</i></span></div>
+<div class="pill" style="left:256px;top:190px">hooks</div>
+<div class="pill" style="left:539px;top:190px">session files</div>
+<div class="pill" style="left:400px;top:376px">Claude Agent SDK</div>
+<div class="step step--label" style="left:539px;top:338px"><b>4</b><span>allowed actions only</span></div>
+<div class="step" style="left:650px;top:525px"><b>3</b></div>
+<div class="step" style="left:284px;top:608px"><b>1</b></div>
+<div class="step" style="left:516px;top:608px"><b>2</b></div>
+</body>
+</html>

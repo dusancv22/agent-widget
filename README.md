@@ -63,17 +63,10 @@ Agent Widget puts them all in one small panel that stays on top of your other wi
 
 A small background program, the **hub**, keeps track of every agent. The panel and the phone page are two screens that show what the hub knows. The hub keeps tracking when the panel is closed.
 
-```mermaid
-flowchart LR
-  claude["Claude Code chats"] -- "hooks" --> hub["Hub<br/>local HTTP, secret token"]
-  codex["Codex"] -- "session files" --> hub
-  hub <--> desktop["Desktop panel<br/>Electron + React"]
-  hub -- "Claude Agent SDK" --> chats["Chats started<br/>from Agent Widget"]
-  phone["Phone page"] --> access["Cloudflare Access<br/>login"]
-  access --> tunnel["Cloudflare Tunnel"]
-  tunnel --> door["Phone door<br/>login check, pairing,<br/>allowed actions only"]
-  door --> hub
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.png">
+  <img src="docs/images/architecture-light.png" alt="On your PC, Claude Code chats report to the hub through hooks, and the hub reads Codex's session files. The hub exchanges data with the desktop panel and starts its own chats through the Claude Agent SDK. A phone reaches the hub in four steps: Cloudflare Access login, Cloudflare Tunnel, then the phone door, which checks the login and pairing and lets through only allowed actions." width="100%">
+</picture>
 
 Claude Code reports events to the hub through [hooks](docs/HOOKS.md). The hub normally answers each one right away. It holds only a permission request or question that you can answer from the panel, and only for Claude Code in VS Code or the desktop app. This was tested with Claude Code as VS Code runs it. The VS Code prompt still appears at the same time, and the first answer wins. If the hub is stopped, a failed hook call took about 5 ms and did not block the agent. That was measured inside Claude Code 2.1.329 on one computer, for two failed calls ([how it was measured](docs/PROOF-TEST.md#3-cost-of-a-stopped-hub)).
 
